@@ -109,9 +109,6 @@ fn content(
         return;
     }
     t.loading_since = None;
-    if t.find.open {
-        find_bar(ui, t, out);
-    }
     if t.find.reveal && t.hit_count() > 0 {
         t.find.reveal = false;
         let k = t.find.current;
@@ -130,6 +127,9 @@ fn content(
     };
     if t.doc.error().is_some() && (mode != Mode::Text || broken) {
         error_bar(ui, t, broken, out);
+    }
+    if t.find.open {
+        find_box(ui, t);
     }
     match mode {
         Mode::Tree => tree(ui, t, font, pal, out),
@@ -247,151 +247,56 @@ fn loading(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
     });
 }
 
-/// Nút bật / tắt có chữ (Keys, Values, .*, Aa).
-fn chip(ui: &mut Ui, text: &str, on: bool, tip: &str) -> egui::Response {
-    let font = FontId::proportional(tk::TEXT_SMALL);
-    let g = ui
-        .painter()
-        .layout_no_wrap(text.to_string(), font, ui.visuals().text_color());
-    let w = (g.size().x + 16.0).max(tk::ICON_BUTTON_W);
-    // compact (24) chip in a dense row; "on" = subtle_selected, as every toggle (SegmentedControl)
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, tk::CONTROL_H_COMPACT), Sense::click());
-    if let Some(f) = icons::subtle_fill(ui, &resp, on) {
-        ui.painter().rect_filled(rect, tk::RADIUS_SM, f);
-    }
-    if resp.has_focus() {
-        tk::paint_focus(ui, rect, tk::RADIUS_SM);
-    }
-    let col = if on {
-        tk::colors(ui.visuals()).text_strong
-    } else {
-        ui.visuals().text_color()
-    };
-    ui.painter().galley(rect.center() - g.size() / 2.0, g, col);
-    resp.on_hover_text(tip)
-}
+use w11ui::findbox::chip;
 
-fn find_bar(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
-    let _ = out;
-    let c = tk::colors(ui.visuals());
-    let mut close = false;
-    // a bar like the toolbar: 36 high, 12 at both ends, line below
-    egui::Panel::top(Id::unique(("find", t.id)))
-        .exact_size(tk::TOOLBAR_H)
-        .frame(
-            egui::Frame::new()
-                .fill(ui.visuals().panel_fill)
-                .inner_margin(tk::margin_bar_single()),
-        )
-        .show_separator_line(true)
-        .show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                ui.spacing_mut().item_spacing.x = tk::SPACE_8;
-                let f = &mut t.find;
-                let (q, _) = crate::widgets::search_box(
-                    ui,
-                    &mut f.opts.query,
-                    Id::unique(("find_q", t.id)),
-                    &tr!("find.hint"),
-                    300.0,
-                );
-                if f.focus {
-                    q.request_focus();
-                    f.focus = false;
-                }
-                let enter = q.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                ui.spacing_mut().item_spacing.x = tk::SPACE_2;
-                let mut keys = f.opts.keys;
-                let mut values = f.opts.values;
-                if chip(ui, &tr!("find.keys"), keys, &tr!("find.keys_tip")).clicked() {
-                    keys = !keys;
-                    if !keys && !values {
-                        values = true;
-                    }
-                }
-                if chip(ui, &tr!("find.values"), values, &tr!("find.values_tip")).clicked() {
-                    values = !values;
-                    if !keys && !values {
-                        keys = true;
-                    }
-                }
-                f.opts.keys = keys;
-                f.opts.values = values;
-                if chip(ui, ".*", f.opts.regex, &tr!("find.regex")).clicked() {
-                    f.opts.regex = !f.opts.regex;
-                }
-                if chip(ui, "Aa", f.opts.case, &tr!("find.case")).clicked() {
-                    f.opts.case = !f.opts.case;
-                }
-                ui.add_space(tk::SPACE_8);
-                let n = if f.text_hits.is_empty() {
-                    f.hits.len()
-                } else {
-                    f.text_hits.len()
-                };
-                let (label, col) = if f.error.is_some() {
-                    (tr!("find.bad_regex"), c.danger)
-                } else if f.job.is_some() {
-                    (tr!("find.searching"), c.text_secondary)
-                } else if f.opts.query.is_empty() {
-                    (String::new(), c.text_secondary)
-                } else if n == 0 {
-                    (tr!("find.none"), c.danger)
-                } else if n >= crate::tab::HIT_LIMIT {
-                    (format!("{}/{}+", f.current + 1, n), c.text_secondary)
-                } else {
-                    (format!("{}/{}", f.current + 1, n), c.text_secondary)
-                };
-                let r = ui.add_sized(
-                    [84.0, tk::CONTROL_H],
-                    egui::Label::new(RichText::new(label).size(tk::TEXT_SMALL).color(col)),
-                );
-                if let Some(e) = &f.error {
-                    r.on_hover_text(e);
-                }
-                ui.spacing_mut().item_spacing.x = tk::SPACE_2;
-                let mut step = None;
-                if icons::button(
-                    ui,
-                    Icon::Up,
-                    &format!("{} (Shift+F3)", tr!("act.find_prev")),
-                    false,
-                )
-                .clicked()
-                {
-                    step = Some(false);
-                }
-                if icons::button(
-                    ui,
-                    Icon::Down,
-                    &format!("{} (F3)", tr!("act.find_next")),
-                    false,
-                )
-                .clicked()
-                {
-                    step = Some(true);
-                }
-                if enter {
-                    step = Some(!ui.input(|i| i.modifiers.shift));
-                    t.find.focus = true;
-                }
-                if let Some(fw) = step {
-                    t.step_hit(fw);
-                }
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if icons::button(
-                        ui,
-                        Icon::Close,
-                        &format!("{} (Esc)", tr!("find.close")),
-                        false,
-                    )
-                    .clicked()
-                    {
-                        close = true;
-                    }
-                });
-            });
-        });
+/// Find: the floating box of Notepad (w11ui::findbox) at the top right of the content, with
+/// where to look (keys, values) and how (regex, case) as toggles on the box.
+fn find_box(ui: &mut Ui, t: &mut DocTab) {
+    let area = ui.available_rect_before_wrap();
+    let f = &mut t.find;
+    let n = if f.text_hits.is_empty() {
+        f.hits.len()
+    } else {
+        f.text_hits.len()
+    };
+    let (count, message) = if f.error.is_some() {
+        (String::new(), Some(tr!("find.bad_regex")))
+    } else if f.job.is_some() {
+        (tr!("find.searching"), None)
+    } else if f.opts.query.is_empty() {
+        (String::new(), None)
+    } else if n == 0 {
+        (String::new(), Some(tr!("find.none")))
+    } else if n >= crate::tab::HIT_LIMIT {
+        (format!("{}/{}+", f.current + 1, n), None)
+    } else {
+        (format!("{}/{}", f.current + 1, n), None)
+    };
+    let (was_keys, was_values) = (f.opts.keys, f.opts.values);
+    let (mut keys, mut values, mut regex, mut case) =
+        (f.opts.keys, f.opts.values, f.opts.regex, f.opts.case);
+    let mut fb =
+        w11ui::findbox::FindBox::new(Id::unique(("find", t.id)), &mut f.opts.query, &mut f.focus)
+            .hint(tr!("find.hint"))
+            .count(count, false)
+            .toggle(tr!("find.keys"), tr!("find.keys_tip"), &mut keys)
+            .toggle(tr!("find.values"), tr!("find.values_tip"), &mut values)
+            .toggle(".*", tr!("find.regex"), &mut regex)
+            .toggle("Aa", tr!("find.case"), &mut case);
+    if let Some(m) = message {
+        fb = fb.message(m, true);
+    }
+    let r = fb.show(ui.ctx(), area);
+    // at least one of keys / values: turning the last one off turns the other on
+    if !keys && !values {
+        keys = !was_keys;
+        values = !was_values;
+    }
+    (f.opts.keys, f.opts.values, f.opts.regex, f.opts.case) = (keys, values, regex, case);
+    if r.next || r.prev {
+        t.step_hit(r.next);
+    }
+    let mut close = r.close;
     if ui.input(|i| i.key_pressed(Key::Escape)) && t.tree.editing.is_none() {
         close = true;
     }

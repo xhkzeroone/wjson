@@ -1,7 +1,7 @@
 //! Control nhỏ theo design language của w11ui (`w11ui/docs/design`): trang trống, InfoBar, ô tìm,
 //! mục bấm được trên thanh trạng thái, thanh tiến độ mảnh, icon trạng thái của hộp thoại.
 
-use egui::{Align, Color32, FontId, Id, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align, Color32, FontId, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 use w11ui::icons::{self, Icon};
 use w11ui::tokens as tk;
 
@@ -121,68 +121,4 @@ pub fn progress_line(ui: &mut Ui, p: f32, width: f32) {
         .rect_filled(r, tk::RADIUS_XS, c.stroke_hairline);
     let done = Rect::from_min_size(r.min, vec2(r.width() * p.clamp(0.0, 1.0), r.height()));
     ui.painter().rect_filled(done, tk::RADIUS_XS, c.accent);
-}
-
-/// **SearchBox**: ô cao 30, icon tìm 14 ở lề trái 8 (chữ bắt đầu ở 28), nút xoá × 24 bên phải
-/// khi có chữ. Trả response của ô nhập và `true` nếu vừa bấm ×.
-pub fn search_box(
-    ui: &mut Ui,
-    text: &mut String,
-    id: Id,
-    hint: &str,
-    width: f32,
-) -> (Response, bool) {
-    let has = !text.is_empty();
-    let right: i8 = if has { 30 } else { 8 };
-    let out = egui::TextEdit::singleline(text)
-        .id(id)
-        .hint_text(hint)
-        .desired_width(width - 28.0 - right as f32)
-        .margin(egui::Margin {
-            left: 28,
-            right,
-            top: 0,
-            bottom: 0,
-        })
-        .align(egui::Align2::LEFT_CENTER)
-        .min_size(vec2(width, tk::CONTROL_H))
-        .show(ui);
-    w11ui::textinput::field(ui, &out, text);
-    let rect = out.response.response.rect;
-    let ir = Rect::from_min_size(
-        pos2(
-            rect.min.x + tk::SPACE_8,
-            rect.center().y - tk::ICON_SM / 2.0,
-        ),
-        vec2(tk::ICON_SM, tk::ICON_SM),
-    );
-    icons::paint(
-        ui.painter(),
-        ir,
-        Icon::Search,
-        tk::colors(ui.visuals()).text_secondary,
-    );
-    let mut cleared = false;
-    if has {
-        let br = Rect::from_center_size(
-            pos2(rect.max.x - 3.0 - 12.0, rect.center().y),
-            vec2(tk::CONTROL_H_COMPACT, tk::CONTROL_H_COMPACT),
-        );
-        let b = ui.interact(br, id.with("clear"), Sense::click());
-        if let Some(f) = icons::subtle_fill(ui, &b, false) {
-            ui.painter().rect_filled(br, tk::RADIUS_SM, f);
-        }
-        let xr = Rect::from_center_size(br.center(), vec2(tk::ICON_XS, tk::ICON_XS));
-        icons::paint(
-            ui.painter(),
-            xr,
-            Icon::Close,
-            tk::colors(ui.visuals()).text_secondary,
-        );
-        if b.clicked() {
-            text.clear();
-            cleared = true;
-        }
-    }
-    (out.response.response, cleared)
 }

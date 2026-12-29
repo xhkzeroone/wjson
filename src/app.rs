@@ -361,9 +361,6 @@ impl App {
 
     /// "+" và Ctrl+T: trang Bắt đầu ở tab mới, cuối hàng.
     fn start_tab(&mut self) {
-        if matches!(self.tabs.get(self.active), Some(Tab::Start(_))) {
-            return;
-        }
         self.tabs.push(Tab::Start(crate::tab::next_id()));
         let n = self.tabs.len() - 1;
         self.activate(n);
