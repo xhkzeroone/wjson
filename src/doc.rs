@@ -5,9 +5,9 @@
 //! lề, comment và thứ tự như trong tệp gốc.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use w11ui::json::{self, Doc, Lines, ParseError};
@@ -95,10 +95,28 @@ pub fn fold_regions(doc: &Doc) -> Vec<(u32, u32)> {
     out
 }
 
-fn parse_now(text: Arc<String>, lines: Lines, generation: u64, progress: Option<&AtomicUsize>, cancel: Option<&AtomicBool>) -> Result<Parsed, ParseError> {
-    let doc = Doc::parse(text, &json::Options { strict: false, lines, progress, cancel })?;
+fn parse_now(
+    text: Arc<String>,
+    lines: Lines,
+    generation: u64,
+    progress: Option<&AtomicUsize>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Parsed, ParseError> {
+    let doc = Doc::parse(
+        text,
+        &json::Options {
+            strict: false,
+            lines,
+            progress,
+            cancel,
+        },
+    )?;
     let folds = fold_regions(&doc);
-    Ok(Parsed { doc, folds, generation })
+    Ok(Parsed {
+        doc,
+        folds,
+        generation,
+    })
 }
 
 pub fn lines_for(path: Option<&Path>) -> Lines {
@@ -146,11 +164,17 @@ impl Document {
 
     /// Bản parse ứng đúng với văn bản hiện tại?
     pub fn fresh(&self) -> Option<&Doc> {
-        self.parsed.as_ref().filter(|p| p.generation == self.generation).map(|p| &p.doc)
+        self.parsed
+            .as_ref()
+            .filter(|p| p.generation == self.generation)
+            .map(|p| &p.doc)
     }
 
     pub fn folds(&self) -> &[(u32, u32)] {
-        self.parsed.as_ref().filter(|p| p.generation == self.generation).map_or(&[], |p| &p.folds)
+        self.parsed
+            .as_ref()
+            .filter(|p| p.generation == self.generation)
+            .map_or(&[], |p| &p.folds)
     }
 
     pub fn line_count(&self) -> usize {
@@ -158,8 +182,15 @@ impl Document {
     }
 
     pub fn line_range(&self, l: usize) -> std::ops::Range<usize> {
-        let s = self.line_starts.get(l).copied().unwrap_or(self.text.len() as u32) as usize;
-        let e = self.line_starts.get(l + 1).map_or(self.text.len(), |e| *e as usize - 1);
+        let s = self
+            .line_starts
+            .get(l)
+            .copied()
+            .unwrap_or(self.text.len() as u32) as usize;
+        let e = self
+            .line_starts
+            .get(l + 1)
+            .map_or(self.text.len(), |e| *e as usize - 1);
         s..e.max(s)
     }
 
@@ -169,7 +200,13 @@ impl Document {
 
     /// Áp các splice (theo thứ tự, vị trí tính trên văn bản đã áp các splice trước), ghi vào
     /// lịch sử. `typing`: gộp với bước gõ liền trước.
-    pub fn edit(&mut self, splices: Vec<Splice>, before: (usize, usize), after: (usize, usize), typing: bool) {
+    pub fn edit(
+        &mut self,
+        splices: Vec<Splice>,
+        before: (usize, usize),
+        after: (usize, usize),
+        typing: bool,
+    ) {
         if splices.is_empty() {
             return;
         }
@@ -178,7 +215,9 @@ impl Document {
         let merge = typing
             && self.redo.is_empty()
             && self.undo.last().is_some_and(|s| {
-                s.typing && now.duration_since(s.at) < Duration::from_millis(1200) && s.after == before
+                s.typing
+                    && now.duration_since(s.at) < Duration::from_millis(1200)
+                    && s.after == before
             });
         self.redo.clear();
         if merge {
@@ -187,7 +226,13 @@ impl Document {
             s.after = after;
             s.at = now;
         } else {
-            self.undo.push(Step { splices, before, after, at: now, typing });
+            self.undo.push(Step {
+                splices,
+                before,
+                after,
+                at: now,
+                typing,
+            });
             if self.undo.len() > 2000 {
                 self.undo.remove(0);
             }
@@ -216,11 +261,14 @@ impl Document {
                 for v in &mut self.line_starts[tail_from.min(n)..] {
                     *v = (*v as i64 + delta) as u32;
                 }
-                self.line_starts.splice(l0 + 1..tail_from.min(self.line_starts.len()), add);
+                self.line_starts
+                    .splice(l0 + 1..tail_from.min(self.line_starts.len()), add);
             }
         }
         if big {
-            self.max_line = self.max_line.max(splices.iter().map(|s| s.ins.len()).max().unwrap_or(0));
+            self.max_line = self
+                .max_line
+                .max(splices.iter().map(|s| s.ins.len()).max().unwrap_or(0));
         } else {
             self.line_starts = json::line_starts(t);
             self.max_line = max_line(&self.line_starts, t.len());
@@ -234,7 +282,16 @@ impl Document {
     pub fn replace_all(&mut self, text: String, cursor: usize) {
         let old = self.text.as_str().to_string();
         let n = text.len();
-        self.edit(vec![Splice { at: 0, del: old, ins: text }], (cursor, cursor), (cursor.min(n), cursor.min(n)), false);
+        self.edit(
+            vec![Splice {
+                at: 0,
+                del: old,
+                ins: text,
+            }],
+            (cursor, cursor),
+            (cursor.min(n), cursor.min(n)),
+            false,
+        );
     }
 
     pub fn can_undo(&self) -> bool {
@@ -252,7 +309,11 @@ impl Document {
             .splices
             .iter()
             .rev()
-            .map(|x| Splice { at: x.at, del: x.ins.clone(), ins: x.del.clone() })
+            .map(|x| Splice {
+                at: x.at,
+                del: x.ins.clone(),
+                ins: x.del.clone(),
+            })
             .collect();
         self.apply(&inv);
         let sel = s.before;
@@ -283,10 +344,12 @@ impl Document {
         }
         if matches!(self.state, ParseState::Pending) {
             if let Some(j) = &self.job
-                && j.generation != self.generation && self.text.len() < SMALL {
-                    j.cancel.store(true, Ordering::Relaxed);
-                    self.job = None;
-                }
+                && j.generation != self.generation
+                && self.text.len() < SMALL
+            {
+                j.cancel.store(true, Ordering::Relaxed);
+                self.job = None;
+            }
             if self.job.is_none() {
                 let wait = if self.text.len() < SMALL {
                     Duration::ZERO
@@ -298,7 +361,8 @@ impl Document {
                 let since = self.last_edit.elapsed();
                 if since >= wait {
                     if self.text.len() < SMALL {
-                        let r = parse_now(self.text.clone(), self.lines, self.generation, None, None);
+                        let r =
+                            parse_now(self.text.clone(), self.lines, self.generation, None, None);
                         let g = self.generation;
                         self.take_result(r, g);
                         got = true;
@@ -339,13 +403,21 @@ impl Document {
         let generation = self.generation;
         let (p2, c2, ctx2) = (progress.clone(), cancel.clone(), ctx.clone());
         let total = text.len();
-        let spawned = std::thread::Builder::new().name("wjson-parse".into()).spawn(move || {
-            let r = parse_now(text, lines, generation, Some(&p2), Some(&c2));
-            let _ = tx.send((r, generation));
-            ctx2.request_repaint();
-        });
+        let spawned = std::thread::Builder::new()
+            .name("wjson-parse".into())
+            .spawn(move || {
+                let r = parse_now(text, lines, generation, Some(&p2), Some(&c2));
+                let _ = tx.send((r, generation));
+                ctx2.request_repaint();
+            });
         if spawned.is_ok() {
-            self.job = Some(Job { generation, total, progress, cancel, rx });
+            self.job = Some(Job {
+                generation,
+                total,
+                progress,
+                cancel,
+                rx,
+            });
         }
     }
 
@@ -393,7 +465,10 @@ fn max_line(starts: &[u32], len: usize) -> usize {
 pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let dir = path.parent().unwrap_or(Path::new("."));
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let tmp = dir.join(format!(".{name}.wjson-{}", std::process::id()));
     {
         let mut f = std::fs::File::create(&tmp)?;
@@ -425,7 +500,16 @@ mod tests {
     #[test]
     fn edit_undo_redo() {
         let mut d = Document::new("{\"a\": 1}".into(), None);
-        d.edit(vec![Splice { at: 6, del: "1".into(), ins: "[1,\n2]".into() }], (6, 6), (12, 12), false);
+        d.edit(
+            vec![Splice {
+                at: 6,
+                del: "1".into(),
+                ins: "[1,\n2]".into(),
+            }],
+            (6, 6),
+            (12, 12),
+            false,
+        );
         assert_eq!(d.text.as_str(), "{\"a\": [1,\n2]}");
         assert_eq!(d.line_count(), 2);
         assert!(d.modified());
@@ -440,7 +524,16 @@ mod tests {
     fn typing_merges() {
         let mut d = Document::new(String::new(), None);
         for (i, c) in "abc".chars().enumerate() {
-            d.edit(vec![Splice { at: i, del: String::new(), ins: c.to_string() }], (i, i), (i + 1, i + 1), true);
+            d.edit(
+                vec![Splice {
+                    at: i,
+                    del: String::new(),
+                    ins: c.to_string(),
+                }],
+                (i, i),
+                (i + 1, i + 1),
+                true,
+            );
         }
         assert_eq!(d.text.as_str(), "abc");
         d.undo();
@@ -457,7 +550,16 @@ mod tests {
         t.push_str("{}]\n");
         let mut d = Document::new(t, None);
         let at = d.line_starts[10] as usize;
-        d.edit(vec![Splice { at, del: line.into(), ins: "1,\n2,\n".into() }], (at, at), (at, at), false);
+        d.edit(
+            vec![Splice {
+                at,
+                del: line.into(),
+                ins: "1,\n2,\n".into(),
+            }],
+            (at, at),
+            (at, at),
+            false,
+        );
         assert_eq!(d.line_starts, json::line_starts(&d.text));
         d.undo();
         assert_eq!(d.line_starts, json::line_starts(&d.text));
@@ -465,7 +567,14 @@ mod tests {
 
     #[test]
     fn folds() {
-        let p = parse_now(Arc::new("{\n \"a\": [\n  1\n ], \"b\": {}\n}".into()), Lines::Auto, 1, None, None).unwrap();
+        let p = parse_now(
+            Arc::new("{\n \"a\": [\n  1\n ], \"b\": {}\n}".into()),
+            Lines::Auto,
+            1,
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(p.folds, vec![(0, 4), (1, 3)]);
     }
 }

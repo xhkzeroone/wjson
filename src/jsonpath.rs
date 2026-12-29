@@ -72,7 +72,10 @@ type R<T> = Result<T, QueryError>;
 
 impl P<'_> {
     fn err<T>(&self, msg: impl Into<String>) -> R<T> {
-        Err(QueryError { at: self.i, msg: msg.into() })
+        Err(QueryError {
+            at: self.i,
+            msg: msg.into(),
+        })
     }
     fn peek(&self) -> Option<char> {
         self.s.get(self.i).copied()
@@ -102,12 +105,19 @@ impl P<'_> {
         }
     }
     fn expect(&mut self, c: char) -> R<()> {
-        if self.eat(c) { Ok(()) } else { self.err(tr!("query.expected", c = c)) }
+        if self.eat(c) {
+            Ok(())
+        } else {
+            self.err(tr!("query.expected", c = c))
+        }
     }
 
     fn name(&mut self) -> String {
         let st = self.i;
-        while self.peek().is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '-') {
+        while self
+            .peek()
+            .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '-')
+        {
             self.i += 1;
         }
         self.s[st..self.i].iter().collect()
@@ -297,7 +307,14 @@ impl P<'_> {
                 .or_else(|e| self.err(e.to_string()))?;
             return Ok(Expr::Re(Box::new(l), re));
         }
-        for (t, op) in [("==", Op::Eq), ("!=", Op::Ne), ("<=", Op::Le), (">=", Op::Ge), ("<", Op::Lt), (">", Op::Gt)] {
+        for (t, op) in [
+            ("==", Op::Eq),
+            ("!=", Op::Ne),
+            ("<=", Op::Le),
+            (">=", Op::Ge),
+            ("<", Op::Lt),
+            (">", Op::Gt),
+        ] {
             if self.eat_str(t) {
                 let r = self.primary()?;
                 return Ok(Expr::Cmp(op, Box::new(l), Box::new(r)));
@@ -327,7 +344,10 @@ impl P<'_> {
             Some(c) if c.is_ascii_digit() || c == '-' => {
                 let st = self.i;
                 self.i += 1;
-                while self.peek().is_some_and(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+') {
+                while self
+                    .peek()
+                    .is_some_and(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+')
+                {
                     self.i += 1;
                 }
                 let t: String = self.s[st..self.i].iter().collect();
@@ -437,7 +457,10 @@ fn apply(d: &Doc, sels: &[Sel], n: u32, root: u32, out: &mut Vec<u32>) {
         match s {
             Sel::Name(name) => {
                 if k == Kind::Obj {
-                    out.extend(d.children(n).filter(|&c| d.key(c).as_deref() == Some(name.as_str())));
+                    out.extend(
+                        d.children(n)
+                            .filter(|&c| d.key(c).as_deref() == Some(name.as_str())),
+                    );
                 }
             }
             Sel::Wild => {
@@ -449,10 +472,12 @@ fn apply(d: &Doc, sels: &[Sel], n: u32, root: u32, out: &mut Vec<u32>) {
                 if k == Kind::Arr {
                     let len = d.node(n).len as i64;
                     let i = if *i < 0 { len + i } else { *i };
-                    if i >= 0 && i < len
-                        && let Some(c) = d.child(n, i as usize) {
-                            out.push(c);
-                        }
+                    if i >= 0
+                        && i < len
+                        && let Some(c) = d.child(n, i as usize)
+                    {
+                        out.push(c);
+                    }
                 }
             }
             Sel::Slice(a, b, step) => {
@@ -471,7 +496,8 @@ fn apply(d: &Doc, sels: &[Sel], n: u32, root: u32, out: &mut Vec<u32>) {
                             i += step;
                         }
                     } else {
-                        let mut i = a.map_or(len - 1, |v| if v < 0 { len + v } else { v.min(len - 1) });
+                        let mut i =
+                            a.map_or(len - 1, |v| if v < 0 { len + v } else { v.min(len - 1) });
                         let e = b.map_or(-1, |v| if v < 0 { (len + v).max(-1) } else { v });
                         while i > e && i >= 0 {
                             out.push(kids[i as usize]);
@@ -514,8 +540,12 @@ fn truthy(v: &V) -> bool {
 
 fn eval(d: &Doc, e: &Expr, at: u32, root: u32) -> V {
     match e {
-        Expr::Or(a, b) => V::Lit(Lit::Bool(truthy(&eval(d, a, at, root)) || truthy(&eval(d, b, at, root)))),
-        Expr::And(a, b) => V::Lit(Lit::Bool(truthy(&eval(d, a, at, root)) && truthy(&eval(d, b, at, root)))),
+        Expr::Or(a, b) => V::Lit(Lit::Bool(
+            truthy(&eval(d, a, at, root)) || truthy(&eval(d, b, at, root)),
+        )),
+        Expr::And(a, b) => V::Lit(Lit::Bool(
+            truthy(&eval(d, a, at, root)) && truthy(&eval(d, b, at, root)),
+        )),
         Expr::Not(a) => V::Lit(Lit::Bool(!truthy(&eval(d, a, at, root)))),
         Expr::Lit(l) => V::Lit(l.clone()),
         Expr::Path(abs, segs) => {
@@ -527,11 +557,15 @@ fn eval(d: &Doc, e: &Expr, at: u32, root: u32) -> V {
             }
         }
         Expr::Cmp(op, a, b) => {
-            let (x, y) = (lit_of(d, &eval(d, a, at, root)), lit_of(d, &eval(d, b, at, root)));
+            let (x, y) = (
+                lit_of(d, &eval(d, a, at, root)),
+                lit_of(d, &eval(d, b, at, root)),
+            );
             V::Lit(Lit::Bool(compare(*op, x, y)))
         }
         Expr::Re(a, re) => {
-            let ok = matches!(lit_of(d, &eval(d, a, at, root)), Some(Lit::Str(s)) if re.is_match(&s));
+            let ok =
+                matches!(lit_of(d, &eval(d, a, at, root)), Some(Lit::Str(s)) if re.is_match(&s));
             V::Lit(Lit::Bool(ok))
         }
         Expr::Func(name, args) => {
@@ -556,10 +590,15 @@ fn eval(d: &Doc, e: &Expr, at: u32, root: u32) -> V {
                     None => V::Nothing,
                 },
                 ("match" | "search", [v, p]) => {
-                    let (Some(Lit::Str(s)), Some(Lit::Str(pat))) = (lit_of(d, v), lit_of(d, p)) else {
+                    let (Some(Lit::Str(s)), Some(Lit::Str(pat))) = (lit_of(d, v), lit_of(d, p))
+                    else {
                         return V::Lit(Lit::Bool(false));
                     };
-                    let pat = if name == "match" { format!("^(?:{pat})$") } else { pat };
+                    let pat = if name == "match" {
+                        format!("^(?:{pat})$")
+                    } else {
+                        pat
+                    };
                     V::Lit(Lit::Bool(Regex::new(&pat).is_ok_and(|r| r.is_match(&s))))
                 }
                 _ => V::Nothing,
@@ -617,12 +656,22 @@ mod tests {
 
     fn run(q: &str) -> Vec<String> {
         let d = Doc::parse_str(STORE).unwrap();
-        Query::parse(q).unwrap_or_else(|e| panic!("{q}: {e:?}")).run(&d).into_iter().map(|n| d.path(n)).collect()
+        Query::parse(q)
+            .unwrap_or_else(|e| panic!("{q}: {e:?}"))
+            .run(&d)
+            .into_iter()
+            .map(|n| d.path(n))
+            .collect()
     }
 
     fn vals(q: &str) -> Vec<String> {
         let d = Doc::parse_str(STORE).unwrap();
-        Query::parse(q).unwrap().run(&d).into_iter().map(|n| d.raw(n).to_string()).collect()
+        Query::parse(q)
+            .unwrap()
+            .run(&d)
+            .into_iter()
+            .map(|n| d.raw(n).to_string())
+            .collect()
     }
 
     #[test]
@@ -630,24 +679,42 @@ mod tests {
         assert_eq!(vals("$.store.book[*].author").len(), 4);
         assert_eq!(vals("$..author")[3], "\"J. R. R. Tolkien\"");
         assert_eq!(run("$.store.*"), ["$.store.book", "$.store.bicycle"]);
-        assert_eq!(vals("$.store..price"), ["8.95", "12.99", "8.99", "22.99", "19.95"]);
+        assert_eq!(
+            vals("$.store..price"),
+            ["8.95", "12.99", "8.99", "22.99", "19.95"]
+        );
         assert_eq!(run("$..book[2]"), ["$.store.book[2]"]);
         assert_eq!(run("$..book[-1]"), ["$.store.book[3]"]);
         assert_eq!(run("$..book[0,1]"), ["$.store.book[0]", "$.store.book[1]"]);
         assert_eq!(run("$..book[:2]"), ["$.store.book[0]", "$.store.book[1]"]);
         assert_eq!(run("$..book[::-2]"), ["$.store.book[3]", "$.store.book[1]"]);
-        assert_eq!(run("$['store']['bicycle'].color"), ["$.store.bicycle.color"]);
+        assert_eq!(
+            run("$['store']['bicycle'].color"),
+            ["$.store.bicycle.color"]
+        );
         assert_eq!(run("store.bicycle"), ["$.store.bicycle"]);
     }
 
     #[test]
     fn filters() {
-        assert_eq!(run("$..book[?(@.isbn)]"), ["$.store.book[2]", "$.store.book[3]"]);
-        assert_eq!(run("$..book[?(@.price < 10)]"), ["$.store.book[0]", "$.store.book[2]"]);
-        assert_eq!(run("$..book[?(@.price < 10 && @.category == 'fiction')]"), ["$.store.book[2]"]);
+        assert_eq!(
+            run("$..book[?(@.isbn)]"),
+            ["$.store.book[2]", "$.store.book[3]"]
+        );
+        assert_eq!(
+            run("$..book[?(@.price < 10)]"),
+            ["$.store.book[0]", "$.store.book[2]"]
+        );
+        assert_eq!(
+            run("$..book[?(@.price < 10 && @.category == 'fiction')]"),
+            ["$.store.book[2]"]
+        );
         assert_eq!(run("$..book[?(@.author =~ /tolkien/i)].title").len(), 1);
         assert_eq!(run("$..book[?(!@.isbn)]").len(), 2);
-        assert_eq!(run("$..book[?@.price > $.store.bicycle.price]"), ["$.store.book[3]"]);
+        assert_eq!(
+            run("$..book[?@.price > $.store.bicycle.price]"),
+            ["$.store.book[3]"]
+        );
         assert_eq!(run("$..book[?(length(@.title) > 8)]"), ["$.store.book[2]"]);
         assert_eq!(run("$..book[?(match(@.category, 'fic.*'))]").len(), 3);
         assert_eq!(run("$..[?(@.color == 'red')]"), ["$.store.bicycle"]);

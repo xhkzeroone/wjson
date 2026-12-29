@@ -10,7 +10,10 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use egui::text::{CCursor, LayoutJob};
-use egui::{Color32, Event, FontId, Galley, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, TextFormat, Ui, pos2, vec2};
+use egui::{
+    Color32, Event, FontId, Galley, Id, Key, Modifiers, Pos2, Rect, Sense, Stroke, TextFormat, Ui,
+    pos2, vec2,
+};
 use w11ui::json::highlight::{self, Palette, State, Tok};
 
 use crate::doc::{Document, Splice};
@@ -111,7 +114,11 @@ impl Default for Ed {
 }
 
 fn fmt(font: &FontId, color: Color32) -> TextFormat {
-    TextFormat { font_id: font.clone(), color, ..Default::default() }
+    TextFormat {
+        font_id: font.clone(),
+        color,
+        ..Default::default()
+    }
 }
 
 /// Một dòng đã dựng (hoặc một khúc của dòng dài).
@@ -144,9 +151,10 @@ impl LineLayout {
 
     fn byte_at(&self, x: f32) -> usize {
         if let Some(fx) = self.fold_x
-            && x >= fx {
-                return self.b1;
-            }
+            && x >= fx
+        {
+            return self.b1;
+        }
         let c = self.galley.cursor_from_pos(vec2(x - self.x0, 0.0)).index.0;
         let c = c.min(self.chars.len());
         self.b0 + self.chars.get(c).map_or(self.b1 - self.b0, |v| *v as usize)
@@ -281,13 +289,15 @@ impl Ed {
         for (s, e) in old {
             let (s, e) = (s as usize, e as usize);
             if s > line + removed {
-                self.folded.insert((s as i64 + delta) as u32, (e as i64 + delta) as u32);
+                self.folded
+                    .insert((s as i64 + delta) as u32, (e as i64 + delta) as u32);
             } else if s >= line && s <= line + removed {
                 // dòng gấp bị sửa: mở ra
             } else if e < line {
                 self.folded.insert(s as u32, e as u32);
             } else if e >= line + removed {
-                self.folded.insert(s as u32, (e as i64 + delta).max(s as i64 + 1) as u32);
+                self.folded
+                    .insert(s as u32, (e as i64 + delta).max(s as i64 + 1) as u32);
             }
         }
         self.vis_dirty = true;
@@ -315,15 +325,16 @@ impl Ed {
 
     pub fn toggle_fold(&mut self, doc: &Document, line: usize) {
         if self.folded.remove(&(line as u32)).is_none()
-            && let Some(&(s, e)) = doc.folds().iter().find(|f| f.0 as usize == line) {
-                self.folded.insert(s, e);
-                // con trỏ trong khối vừa gấp: lên dòng đầu
-                let cl = doc.line_of(self.cursor);
-                if cl > s as usize && cl <= e as usize {
-                    let r = doc.line_range(s as usize);
-                    self.set_cursor(r.end, r.end);
-                }
+            && let Some(&(s, e)) = doc.folds().iter().find(|f| f.0 as usize == line)
+        {
+            self.folded.insert(s, e);
+            // con trỏ trong khối vừa gấp: lên dòng đầu
+            let cl = doc.line_of(self.cursor);
+            if cl > s as usize && cl <= e as usize {
+                let r = doc.line_range(s as usize);
+                self.set_cursor(r.end, r.end);
             }
+        }
         self.vis_dirty = true;
     }
 
@@ -353,7 +364,9 @@ impl Ed {
     }
 
     fn row_line(&self, r: usize) -> usize {
-        self.vis.as_ref().map_or(r, |v| v.get(r).copied().unwrap_or(0) as usize)
+        self.vis
+            .as_ref()
+            .map_or(r, |v| v.get(r).copied().unwrap_or(0) as usize)
     }
 
     fn line_row(&self, l: usize) -> usize {
@@ -369,7 +382,12 @@ impl Ed {
     /// Mở các khối gấp đang che dòng của byte `off`.
     pub fn ensure_visible(&mut self, doc: &Document, off: usize) {
         let l = doc.line_of(off) as u32;
-        let hide: Vec<u32> = self.folded.iter().filter(|&(&s, &e)| l > s && l <= e).map(|(&s, _)| s).collect();
+        let hide: Vec<u32> = self
+            .folded
+            .iter()
+            .filter(|&(&s, &e)| l > s && l <= e)
+            .map(|(&s, _)| s)
+            .collect();
         if !hide.is_empty() {
             for s in hide {
                 self.folded.remove(&s);
@@ -397,7 +415,15 @@ impl Ed {
         self.reveal = Some(Reveal::Center(doc.line_of(off)));
     }
 
-    fn layout(&self, ui: &Ui, doc: &Document, look: &Look, line: usize, char_w: f32, view_w: f32) -> LineLayout {
+    fn layout(
+        &self,
+        ui: &Ui,
+        doc: &Document,
+        look: &Look,
+        line: usize,
+        char_w: f32,
+        view_w: f32,
+    ) -> LineLayout {
         let r = doc.line_range(line);
         let text = doc.text.as_str();
         let mut line_text = &text[r.clone()];
@@ -430,7 +456,11 @@ impl Ed {
         let slice = &text[b0..b1];
         // trạng thái đầu khúc: trong comment khối / trong chuỗi
         let mut st = State::Normal;
-        if let Some(p) = doc.parsed.as_ref().filter(|p| p.generation == doc.generation) {
+        if let Some(p) = doc
+            .parsed
+            .as_ref()
+            .filter(|p| p.generation == doc.generation)
+        {
             let d = &p.doc;
             let k = d.comments.partition_point(|c| (c.1 as usize) <= b0);
             if d.comments.get(k).is_some_and(|c| (c.0 as usize) < b0) {
@@ -438,19 +468,34 @@ impl Ed {
             } else if b0 > r.start {
                 let n = d.node_at(b0);
                 let nd = d.node(n);
-                if nd.kind == w11ui::json::Kind::Str && (nd.start as usize) < b0 && b0 < nd.end as usize {
-                    st = State::Str { quote: text.as_bytes()[nd.start as usize], key: false };
+                if nd.kind == w11ui::json::Kind::Str
+                    && (nd.start as usize) < b0
+                    && b0 < nd.end as usize
+                {
+                    st = State::Str {
+                        quote: text.as_bytes()[nd.start as usize],
+                        key: false,
+                    };
                 } else if let Some(ks) = d.key_span(n)
-                    && ks.start < b0 && b0 < ks.end {
-                        st = State::Str { quote: text.as_bytes()[ks.start], key: true };
-                    }
+                    && ks.start < b0
+                    && b0 < ks.end
+                {
+                    st = State::Str {
+                        quote: text.as_bytes()[ks.start],
+                        key: true,
+                    };
+                }
             }
         }
         let mut toks = vec![];
         highlight::tokens(slice, st, &mut toks);
         let mut job = LayoutJob::default();
         for (tr, t) in toks {
-            let col = if t == Tok::Punct || t == Tok::Space { look.fg } else { look.pal.of(t) };
+            let col = if t == Tok::Punct || t == Tok::Space {
+                look.fg
+            } else {
+                look.pal.of(t)
+            };
             job.append(&slice[tr], 0.0, fmt(&look.font, col));
         }
         let chars: Vec<u32> = slice.char_indices().map(|(i, _)| i as u32).collect();
@@ -469,7 +514,14 @@ impl Ed {
             job.append(&tail, 0.0, fmt(&look.font, look.fg));
         }
         let galley = ui.fonts_mut(|f| f.layout_job(job));
-        LineLayout { b0, b1, x0, galley, chars, fold_x }
+        LineLayout {
+            b0,
+            b1,
+            x0,
+            galley,
+            chars,
+            fold_x,
+        }
     }
 
     /// Vẽ và xử lý nhập. Trả `true` nếu văn bản đã đổi.
@@ -484,11 +536,23 @@ impl Ed {
         let n_lines = doc.line_count();
         let digits = n_lines.max(1).ilog10() as usize + 1;
         let fold_w = 16.0;
-        let gutter = if look.line_numbers { 12.0 + digits.max(2) as f32 * char_w + 8.0 + fold_w } else { 8.0 + fold_w };
-        let text_rect = Rect::from_min_max(pos2(rect.left() + gutter, rect.top()), pos2(rect.right() - SCROLLBAR, rect.bottom() - SCROLLBAR));
+        let gutter = if look.line_numbers {
+            12.0 + digits.max(2) as f32 * char_w + 8.0 + fold_w
+        } else {
+            8.0 + fold_w
+        };
+        let text_rect = Rect::from_min_max(
+            pos2(rect.left() + gutter, rect.top()),
+            pos2(rect.right() - SCROLLBAR, rect.bottom() - SCROLLBAR),
+        );
         let view_w = text_rect.width().max(10.0);
         self.view_rows = ((text_rect.height() / row_h) as usize).max(1);
-        if self.vis_dirty || self.vis.as_ref().is_some_and(|v| v.last().is_some_and(|l| *l as usize >= n_lines)) {
+        if self.vis_dirty
+            || self
+                .vis
+                .as_ref()
+                .is_some_and(|v| v.last().is_some_and(|l| *l as usize >= n_lines))
+        {
             self.rebuild_vis(n_lines);
         }
         self.cursor = self.cursor.min(doc.text.len());
@@ -503,7 +567,15 @@ impl Ed {
         let mut changed = false;
         if self.focused {
             ui.memory_mut(|m| {
-                m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false })
+                m.set_focus_lock_filter(
+                    id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: false,
+                    },
+                )
             });
             changed |= self.keyboard(ui, doc, look, char_w, view_w);
         }
@@ -511,14 +583,25 @@ impl Ed {
         // chuột
         let pointer = ui.input(|i| i.pointer.interact_pos());
         let now = ui.input(|i| i.time);
-        let vbar = Rect::from_min_max(pos2(rect.right() - SCROLLBAR, rect.top()), pos2(rect.right(), rect.bottom() - SCROLLBAR));
-        let hbar = Rect::from_min_max(pos2(text_rect.left(), rect.bottom() - SCROLLBAR), pos2(rect.right() - SCROLLBAR, rect.bottom()));
+        let vbar = Rect::from_min_max(
+            pos2(rect.right() - SCROLLBAR, rect.top()),
+            pos2(rect.right(), rect.bottom() - SCROLLBAR),
+        );
+        let hbar = Rect::from_min_max(
+            pos2(text_rect.left(), rect.bottom() - SCROLLBAR),
+            pos2(rect.right() - SCROLLBAR, rect.bottom()),
+        );
         let rows = self.rows(n_lines);
         let content_w = (doc.max_line.min(CAP) as f32 + 4.0) * char_w;
         if resp.drag_started() || resp.clicked() || resp.double_clicked() || resp.triple_clicked() {
             resp.request_focus();
         }
-        if let Some(p) = pointer.filter(|_| resp.drag_started() || resp.is_pointer_button_down_on() && self.drag == Drag::None && ui.input(|i| i.pointer.primary_pressed())) {
+        if let Some(p) = pointer.filter(|_| {
+            resp.drag_started()
+                || resp.is_pointer_button_down_on()
+                    && self.drag == Drag::None
+                    && ui.input(|i| i.pointer.primary_pressed())
+        }) {
             if vbar.contains(p) {
                 self.drag = Drag::VBar(p.y);
             } else if hbar.contains(p) && content_w > view_w {
@@ -528,7 +611,9 @@ impl Ed {
                 let r = (self.top + ((p.y - rect.top()) / row_h) as f64) as usize;
                 if r < rows {
                     let l = self.row_line(r);
-                    if p.x >= text_rect.left() - fold_w - 2.0 && doc.folds().iter().any(|f| f.0 as usize == l) {
+                    if p.x >= text_rect.left() - fold_w - 2.0
+                        && doc.folds().iter().any(|f| f.0 as usize == l)
+                    {
                         self.toggle_fold(doc, l);
                     } else {
                         let lr = doc.line_range(l);
@@ -565,41 +650,43 @@ impl Ed {
             }
         }
         if resp.dragged()
-            && let Some(p) = pointer {
-                match self.drag {
-                    Drag::Select => {
-                        if let Some(off) = self.hit(ui, doc, look, p, text_rect, row_h, char_w, view_w) {
-                            if self.clicks.2 <= 1 {
-                                self.cursor = off;
-                            }
-                            self.user_moved = true;
+            && let Some(p) = pointer
+        {
+            match self.drag {
+                Drag::Select => {
+                    if let Some(off) = self.hit(ui, doc, look, p, text_rect, row_h, char_w, view_w)
+                    {
+                        if self.clicks.2 <= 1 {
+                            self.cursor = off;
                         }
-                        // kéo ra ngoài: cuộn
-                        if p.y < text_rect.top() {
-                            self.top -= 1.0;
-                        } else if p.y > text_rect.bottom() {
-                            self.top += 1.0;
-                        }
-                        if p.x > text_rect.right() {
-                            self.left += char_w * 2.0;
-                        } else if p.x < text_rect.left() && self.left > 0.0 {
-                            self.left = (self.left - char_w * 2.0).max(0.0);
-                        }
+                        self.user_moved = true;
                     }
-                    Drag::VBar(y0) => {
-                        let track = vbar.height();
-                        let per_px = rows as f64 / track.max(1.0) as f64;
-                        self.top += (p.y - y0) as f64 * per_px;
-                        self.drag = Drag::VBar(p.y);
+                    // kéo ra ngoài: cuộn
+                    if p.y < text_rect.top() {
+                        self.top -= 1.0;
+                    } else if p.y > text_rect.bottom() {
+                        self.top += 1.0;
                     }
-                    Drag::HBar(x0) => {
-                        let per_px = content_w / hbar.width().max(1.0);
-                        self.left += (p.x - x0) * per_px;
-                        self.drag = Drag::HBar(p.x);
+                    if p.x > text_rect.right() {
+                        self.left += char_w * 2.0;
+                    } else if p.x < text_rect.left() && self.left > 0.0 {
+                        self.left = (self.left - char_w * 2.0).max(0.0);
                     }
-                    Drag::None => {}
                 }
+                Drag::VBar(y0) => {
+                    let track = vbar.height();
+                    let per_px = rows as f64 / track.max(1.0) as f64;
+                    self.top += (p.y - y0) as f64 * per_px;
+                    self.drag = Drag::VBar(p.y);
+                }
+                Drag::HBar(x0) => {
+                    let per_px = content_w / hbar.width().max(1.0);
+                    self.left += (p.x - x0) * per_px;
+                    self.drag = Drag::HBar(p.x);
+                }
+                Drag::None => {}
             }
+        }
         if !ui.input(|i| i.pointer.primary_down()) {
             self.drag = Drag::None;
         }
@@ -650,8 +737,16 @@ impl Ed {
         let c = w11ui::tokens::colors(ui.visuals());
         painter.rect_filled(rect, 0.0, look.bg);
         let dark = w11ui::colortheme::is_dark(look.bg);
-        let sel_col = if dark { Color32::from_rgba_unmultiplied(0x26, 0x4f, 0x78, 255) } else { Color32::from_rgb(0xad, 0xd6, 0xff) };
-        let cur_line_col = if dark { Color32::from_white_alpha(10) } else { Color32::from_black_alpha(10) };
+        let sel_col = if dark {
+            Color32::from_rgba_unmultiplied(0x26, 0x4f, 0x78, 255)
+        } else {
+            Color32::from_rgb(0xad, 0xd6, 0xff)
+        };
+        let cur_line_col = if dark {
+            Color32::from_white_alpha(10)
+        } else {
+            Color32::from_black_alpha(10)
+        };
         let num_col = look.fg.gamma_multiply(0.45);
         let num_cur = look.fg.gamma_multiply(0.85);
         let first = self.top.floor() as usize;
@@ -659,10 +754,15 @@ impl Ed {
         let sel = self.selection();
         let cursor_line = doc.line_of(self.cursor);
         let folds = doc.folds();
-        let text_clip = Rect::from_min_max(text_rect.min, pos2(text_rect.max.x, rect.bottom() - SCROLLBAR));
+        let text_clip = Rect::from_min_max(
+            text_rect.min,
+            pos2(text_rect.max.x, rect.bottom() - SCROLLBAR),
+        );
         let tp = ui.painter_at(text_clip);
         let mut hover_msg: Option<Arc<str>> = None;
-        let hover = ui.input(|i| i.pointer.hover_pos()).filter(|p| text_rect.contains(*p));
+        let hover = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|p| text_rect.contains(*p));
         for k in 0..=self.view_rows + 1 {
             let r = first + k;
             if r >= rows {
@@ -672,7 +772,11 @@ impl Ed {
             let y = text_rect.top() + (k as f32 - frac) * row_h;
             let row_rect = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), row_h));
             if line == cursor_line && self.focused {
-                painter.rect_filled(Rect::from_min_max(pos2(rect.left(), y), pos2(text_rect.right(), y + row_h)), 0.0, cur_line_col);
+                painter.rect_filled(
+                    Rect::from_min_max(pos2(rect.left(), y), pos2(text_rect.right(), y + row_h)),
+                    0.0,
+                    cur_line_col,
+                );
             }
             let lay = self.layout(ui, doc, look, line, char_w, view_w);
             let ox = text_rect.left() - self.left;
@@ -682,9 +786,17 @@ impl Ed {
                 let lr = doc.line_range(line);
                 if nr.start <= lr.end && nr.end > lr.start {
                     let a = lay.x_of(nr.start.max(lay.b0));
-                    let b = if nr.end > lay.b1 { lay.x0 + lay.galley.size().x + char_w } else { lay.x_of(nr.end) };
+                    let b = if nr.end > lay.b1 {
+                        lay.x0 + lay.galley.size().x + char_w
+                    } else {
+                        lay.x_of(nr.end)
+                    };
                     let w = c.accent.gamma_multiply(0.10);
-                    tp.rect_filled(Rect::from_min_max(pos2(ox + a, y), pos2(ox + b, y + row_h)), 0.0, w);
+                    tp.rect_filled(
+                        Rect::from_min_max(pos2(ox + a, y), pos2(ox + b, y + row_h)),
+                        0.0,
+                        w,
+                    );
                 }
             }
             // kết quả tìm, lỗi
@@ -701,43 +813,98 @@ impl Ed {
                 }
                 match m.kind {
                     MarkKind::Hit | MarkKind::Current => {
-                        let col = c.warning.gamma_multiply(if m.kind == MarkKind::Current { 0.55 } else { 0.25 });
-                        tp.rect_filled(Rect::from_min_max(pos2(a, y + 1.0), pos2(b, y + row_h - 1.0)), 2.0, col);
+                        let col = c.warning.gamma_multiply(if m.kind == MarkKind::Current {
+                            0.55
+                        } else {
+                            0.25
+                        });
+                        tp.rect_filled(
+                            Rect::from_min_max(pos2(a, y + 1.0), pos2(b, y + row_h - 1.0)),
+                            2.0,
+                            col,
+                        );
                     }
                     MarkKind::Error | MarkKind::Warning => {
-                        let col = if m.kind == MarkKind::Error { c.danger } else { c.warning };
+                        let col = if m.kind == MarkKind::Error {
+                            c.danger
+                        } else {
+                            c.warning
+                        };
                         w11ui::json::view::squiggle(&tp, a, b, ty + lay.galley.size().y - 1.0, col);
                         if let Some(h) = hover
-                            && h.y >= y && h.y < y + row_h && h.x >= a && h.x <= b {
-                                hover_msg = m.msg.clone();
-                            }
+                            && h.y >= y
+                            && h.y < y + row_h
+                            && h.x >= a
+                            && h.x <= b
+                        {
+                            hover_msg = m.msg.clone();
+                        }
                     }
                 }
             }
             // vùng chọn
             if sel.start != sel.end && sel.start <= lr.end && sel.end > lr.start {
                 let a = ox + lay.x_of(sel.start.max(lay.b0));
-                let b = if sel.end > lr.end { ox + lay.x_of(lay.b1) + char_w * 0.6 } else { ox + lay.x_of(sel.end.min(lay.b1)) };
-                tp.rect_filled(Rect::from_min_max(pos2(a, y), pos2(b, y + row_h)), 0.0, sel_col);
+                let b = if sel.end > lr.end {
+                    ox + lay.x_of(lay.b1) + char_w * 0.6
+                } else {
+                    ox + lay.x_of(sel.end.min(lay.b1))
+                };
+                tp.rect_filled(
+                    Rect::from_min_max(pos2(a, y), pos2(b, y + row_h)),
+                    0.0,
+                    sel_col,
+                );
             }
             tp.galley(pos2(ox + lay.x0, ty), lay.galley.clone(), look.fg);
             if let Some(fx) = lay.fold_x {
-                let chip = Rect::from_min_size(pos2(ox + fx + char_w * 0.4, y + 3.0), vec2(char_w * 2.2, row_h - 6.0));
-                tp.rect_stroke(chip, 3.0, Stroke::new(1.0, look.pal.meta.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                let chip = Rect::from_min_size(
+                    pos2(ox + fx + char_w * 0.4, y + 3.0),
+                    vec2(char_w * 2.2, row_h - 6.0),
+                );
+                tp.rect_stroke(
+                    chip,
+                    3.0,
+                    Stroke::new(1.0, look.pal.meta.gamma_multiply(0.6)),
+                    egui::StrokeKind::Inside,
+                );
             }
             // con trỏ
-            if self.focused && line == cursor_line && self.cursor >= lay.b0.min(lr.start) && self.cursor <= lay.b1.max(lr.end) {
+            if self.focused
+                && line == cursor_line
+                && self.cursor >= lay.b0.min(lr.start)
+                && self.cursor <= lay.b1.max(lr.end)
+            {
                 let x = ox + lay.x_of(self.cursor);
-                tp.line_segment([pos2(x, y + 2.0), pos2(x, y + row_h - 2.0)], Stroke::new(1.5, look.fg));
+                tp.line_segment(
+                    [pos2(x, y + 2.0), pos2(x, y + row_h - 2.0)],
+                    Stroke::new(1.5, look.fg),
+                );
                 ui.output_mut(|o| {
                     let r = Rect::from_min_size(pos2(x, y), vec2(2.0, row_h));
-                    o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Normal, rect, cursor_rect: r, should_interrupt_composition: false });
+                    o.ime = Some(egui::output::IMEOutput {
+                        purpose: egui::IMEPurpose::Normal,
+                        rect,
+                        cursor_rect: r,
+                        should_interrupt_composition: false,
+                    });
                 });
             }
             // rãnh: số dòng, mũi tên gấp
-            painter.rect_filled(Rect::from_min_max(pos2(rect.left(), y), pos2(text_rect.left() - 2.0, y + row_h)), 0.0, look.bg);
+            painter.rect_filled(
+                Rect::from_min_max(
+                    pos2(rect.left(), y),
+                    pos2(text_rect.left() - 2.0, y + row_h),
+                ),
+                0.0,
+                look.bg,
+            );
             if look.line_numbers {
-                let nc = if line == cursor_line { num_cur } else { num_col };
+                let nc = if line == cursor_line {
+                    num_cur
+                } else {
+                    num_col
+                };
                 painter.text(
                     pos2(text_rect.left() - fold_w - 8.0, row_rect.center().y),
                     egui::Align2::RIGHT_CENTER,
@@ -749,10 +916,21 @@ impl Ed {
             let has_fold = folds.binary_search_by_key(&(line as u32), |f| f.0).is_ok();
             let is_folded = self.folded.contains_key(&(line as u32));
             if has_fold || is_folded {
-                let cr = Rect::from_center_size(pos2(text_rect.left() - fold_w / 2.0 - 2.0, row_rect.center().y), vec2(10.0, 10.0));
-                let gutter_hover = hover.is_none() && ui.rect_contains_pointer(Rect::from_min_max(rect.min, pos2(text_rect.left(), rect.bottom())));
+                let cr = Rect::from_center_size(
+                    pos2(text_rect.left() - fold_w / 2.0 - 2.0, row_rect.center().y),
+                    vec2(10.0, 10.0),
+                );
+                let gutter_hover = hover.is_none()
+                    && ui.rect_contains_pointer(Rect::from_min_max(
+                        rect.min,
+                        pos2(text_rect.left(), rect.bottom()),
+                    ));
                 if is_folded || gutter_hover {
-                    let ic = if is_folded { w11ui::icons::Icon::ChevronRight } else { w11ui::icons::Icon::ChevronDown };
+                    let ic = if is_folded {
+                        w11ui::icons::Icon::ChevronRight
+                    } else {
+                        w11ui::icons::Icon::ChevronDown
+                    };
                     w11ui::icons::paint(&painter, cr, ic, look.fg.gamma_multiply(0.7));
                 }
             }
@@ -771,14 +949,22 @@ impl Ed {
             let h = (track.height() * self.view_rows as f32 / rows as f32).max(24.0);
             let t = (self.top / max_top.max(1.0)) as f32;
             let y = track.top() + (track.height() - h) * t.clamp(0.0, 1.0);
-            painter.rect_filled(Rect::from_min_size(pos2(track.left(), y), vec2(track.width(), h)), 3.0, bar_col);
+            painter.rect_filled(
+                Rect::from_min_size(pos2(track.left(), y), vec2(track.width(), h)),
+                3.0,
+                bar_col,
+            );
         }
         if content_w > view_w {
             let track = hbar.shrink2(vec2(2.0, 2.0));
             let w = (track.width() * view_w / content_w).max(24.0);
             let t = self.left / (content_w - view_w * 0.5).max(1.0);
             let x = track.left() + (track.width() - w) * t.clamp(0.0, 1.0);
-            painter.rect_filled(Rect::from_min_size(pos2(x, track.top()), vec2(w, track.height())), 3.0, bar_col);
+            painter.rect_filled(
+                Rect::from_min_size(pos2(x, track.top()), vec2(w, track.height())),
+                3.0,
+                bar_col,
+            );
         }
         if changed {
             ui.ctx().request_repaint();
@@ -788,7 +974,17 @@ impl Ed {
 
     /// Byte dưới điểm `p`.
     #[allow(clippy::too_many_arguments)]
-    fn hit(&self, ui: &Ui, doc: &Document, look: &Look, p: Pos2, text_rect: Rect, row_h: f32, char_w: f32, view_w: f32) -> Option<usize> {
+    fn hit(
+        &self,
+        ui: &Ui,
+        doc: &Document,
+        look: &Look,
+        p: Pos2,
+        text_rect: Rect,
+        row_h: f32,
+        char_w: f32,
+        view_w: f32,
+    ) -> Option<usize> {
         let rows = self.rows(doc.line_count());
         let r = (self.top + ((p.y - text_rect.top()) / row_h) as f64).max(0.0) as usize;
         let r = r.min(rows.saturating_sub(1));
@@ -805,12 +1001,28 @@ impl Ed {
         let removed = del.bytes().filter(|b| *b == b'\n').count();
         let added = ins.bytes().filter(|b| *b == b'\n').count();
         let end = r.start + ins.len();
-        doc.edit(vec![Splice { at: r.start, del, ins }], before, (end, end), typing);
+        doc.edit(
+            vec![Splice {
+                at: r.start,
+                del,
+                ins,
+            }],
+            before,
+            (end, end),
+            typing,
+        );
         self.on_lines_changed(l0, removed, added);
         self.set_cursor(end, end);
     }
 
-    fn keyboard(&mut self, ui: &Ui, doc: &mut Document, look: &Look, char_w: f32, view_w: f32) -> bool {
+    fn keyboard(
+        &mut self,
+        ui: &Ui,
+        doc: &mut Document,
+        look: &Look,
+        char_w: f32,
+        view_w: f32,
+    ) -> bool {
         let events = ui.input(|i| i.events.clone());
         let mut changed = false;
         for e in events {
@@ -824,7 +1036,10 @@ impl Ed {
                     if (t == "}" || t == "]") && sel.is_empty() {
                         let lr = doc.line_range(doc.line_of(self.cursor));
                         let before = &doc.text[lr.start..self.cursor];
-                        if !before.is_empty() && before.trim().is_empty() && before.ends_with(look.indent) {
+                        if !before.is_empty()
+                            && before.trim().is_empty()
+                            && before.ends_with(look.indent)
+                        {
                             let r = self.cursor - look.indent.len()..self.cursor;
                             self.replace(doc, r, t, true);
                             changed = true;
@@ -853,7 +1068,12 @@ impl Ed {
                         changed = true;
                     }
                 }
-                Event::Key { key, pressed: true, modifiers, .. } => {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
                     changed |= self.key(ui, doc, look, key, modifiers, char_w, view_w);
                 }
                 _ => {}
@@ -863,7 +1083,16 @@ impl Ed {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn key(&mut self, ui: &Ui, doc: &mut Document, look: &Look, key: Key, m: Modifiers, char_w: f32, view_w: f32) -> bool {
+    fn key(
+        &mut self,
+        ui: &Ui,
+        doc: &mut Document,
+        look: &Look,
+        key: Key,
+        m: Modifiers,
+        char_w: f32,
+        view_w: f32,
+    ) -> bool {
         let text_len = doc.text.len();
         let shift = m.shift;
         let cmd = m.command;
@@ -916,7 +1145,11 @@ impl Ed {
                     self.top += step as f64;
                 }
                 let lay = self.layout(ui, doc, look, self.row_line(target), char_w, view_w);
-                let off = if target as i64 == row { if step < 0 { 0 } else { text_len } } else { lay.byte_at(x) };
+                let off = if target as i64 == row {
+                    if step < 0 { 0 } else { text_len }
+                } else {
+                    lay.byte_at(x)
+                };
                 moved = Some(off);
                 self.want_x = Some(x);
                 keep_x = true;
@@ -976,7 +1209,11 @@ impl Ed {
                     // trong phần thụt: xoá cả một cấp
                     let lr = doc.line_range(doc.line_of(cur));
                     let before = &doc.text[lr.start..cur];
-                    if !before.is_empty() && before.trim().is_empty() && before.ends_with(look.indent) && look.indent.len() > 1 {
+                    if !before.is_empty()
+                        && before.trim().is_empty()
+                        && before.ends_with(look.indent)
+                        && look.indent.len() > 1
+                    {
                         cur - look.indent.len()..cur
                     } else {
                         prev_char(&doc.text, cur)..cur
@@ -1045,13 +1282,25 @@ impl Ed {
                         let at = (lr.start as i64 + shift_total) as usize;
                         if shift {
                             let ws = leading_ws(&doc.text[lr.clone()]);
-                            let n = if ws.starts_with('\t') { 1 } else { ws.len().min(look.indent.len().max(1)) };
+                            let n = if ws.starts_with('\t') {
+                                1
+                            } else {
+                                ws.len().min(look.indent.len().max(1))
+                            };
                             if n > 0 {
-                                splices.push(Splice { at, del: ws[..n].to_string(), ins: String::new() });
+                                splices.push(Splice {
+                                    at,
+                                    del: ws[..n].to_string(),
+                                    ins: String::new(),
+                                });
                                 shift_total -= n as i64;
                             }
                         } else {
-                            splices.push(Splice { at, del: String::new(), ins: look.indent.to_string() });
+                            splices.push(Splice {
+                                at,
+                                del: String::new(),
+                                ins: look.indent.to_string(),
+                            });
                             shift_total += look.indent.len() as i64;
                         }
                     }
@@ -1111,7 +1360,10 @@ mod tests {
         e.folded.insert(10, 20);
         e.folded.insert(2, 4);
         e.on_lines_changed(5, 0, 3);
-        assert_eq!(e.folded.iter().map(|(a, b)| (*a, *b)).collect::<Vec<_>>(), vec![(2, 4), (13, 23)]);
+        assert_eq!(
+            e.folded.iter().map(|(a, b)| (*a, *b)).collect::<Vec<_>>(),
+            vec![(2, 4), (13, 23)]
+        );
         e.rebuild_vis(40);
         assert_eq!(e.rows(40), 40 - 2 - 10);
         assert_eq!(e.row_line(3), 5);

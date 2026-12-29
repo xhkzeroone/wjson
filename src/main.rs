@@ -52,7 +52,10 @@ fn main() -> eframe::Result {
     }
     // tệp mà đã có cửa sổ: thành tab ở đó
     if !new_window && !files.is_empty() {
-        let mut list: Vec<String> = files.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        let mut list: Vec<String> = files
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
         if compare {
             list.insert(0, "--compare".into());
         }
@@ -66,7 +69,11 @@ fn main() -> eframe::Result {
     let settings = settings::Settings::load();
     settings::init_language(&settings);
     let opts = w11ui::chrome::native_options("JSON", APP_ID, [1180.0, 780.0]);
-    eframe::run_native(APP_ID, opts, Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings, files, compare)))))
+    eframe::run_native(
+        APP_ID,
+        opts,
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings, files, compare)))),
+    )
 }
 
 fn percent_decode(s: &str) -> String {
@@ -74,12 +81,16 @@ fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len()
-            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Some(v) = s
+                .get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
         out.push(b[i]);
         i += 1;
     }

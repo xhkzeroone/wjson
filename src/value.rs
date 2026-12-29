@@ -26,7 +26,10 @@ pub fn to_value(d: &Doc, i: u32) -> Value {
         Kind::Obj => {
             let mut m = Map::new();
             for c in d.children(i) {
-                m.insert(d.key(c).map(|k| k.into_owned()).unwrap_or_default(), to_value(d, c));
+                m.insert(
+                    d.key(c).map(|k| k.into_owned()).unwrap_or_default(),
+                    to_value(d, c),
+                );
             }
             Value::Object(m)
         }
@@ -61,9 +64,16 @@ mod tests {
 
     #[test]
     fn convert() {
-        let d = Doc::parse_str("{b: 1, a: [1.5, 'x', null, true, 0x10, 18446744073709551615]}").unwrap();
+        let d = Doc::parse_str("{b: 1, a: [1.5, 'x', null, true, 0x10, 18446744073709551615]}")
+            .unwrap();
         let v = to_value(&d, 0);
-        assert_eq!(v.to_string(), r#"{"b":1,"a":[1.5,"x",null,true,16.0,18446744073709551615]}"#);
-        assert_eq!(pretty(&serde_json::json!({"a": [1]}), "  "), "{\n  \"a\": [\n    1\n  ]\n}");
+        assert_eq!(
+            v.to_string(),
+            r#"{"b":1,"a":[1.5,"x",null,true,16.0,18446744073709551615]}"#
+        );
+        assert_eq!(
+            pretty(&serde_json::json!({"a": [1]}), "  "),
+            "{\n  \"a\": [\n    1\n  ]\n}"
+        );
     }
 }

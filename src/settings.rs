@@ -55,12 +55,17 @@ impl Default for Settings {
 }
 
 fn path() -> PathBuf {
-    w11ui::xdg::config_home().join(crate::APP_ID).join("settings.json")
+    w11ui::xdg::config_home()
+        .join(crate::APP_ID)
+        .join("settings.json")
 }
 
 impl Settings {
     pub fn load() -> Self {
-        std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     pub fn save(&self) {
@@ -104,19 +109,30 @@ pub fn zoom_step(z: u32, up: bool) -> u32 {
     if up {
         ZOOM_STEPS.iter().copied().find(|&s| s > z).unwrap_or(300)
     } else {
-        ZOOM_STEPS.iter().rev().copied().find(|&s| s < z).unwrap_or(50)
+        ZOOM_STEPS
+            .iter()
+            .rev()
+            .copied()
+            .find(|&s| s < z)
+            .unwrap_or(50)
     }
 }
 
 pub fn init_language(s: &Settings) {
     let codes: Vec<&str> = w11ui::i18n::LANGUAGES.iter().map(|(c, _)| *c).collect();
-    let lang = if codes.contains(&s.language.as_str()) { s.language.clone() } else { w11ui::i18n::detect(&codes) };
+    let lang = if codes.contains(&s.language.as_str()) {
+        s.language.clone()
+    } else {
+        w11ui::i18n::detect(&codes)
+    };
     w11ui::i18n::set(&lang);
 }
 
 /// Các họ phông đơn cách (fontconfig).
 pub fn font_families() -> Vec<String> {
-    let out = std::process::Command::new("fc-list").args([":spacing=mono", "family"]).output();
+    let out = std::process::Command::new("fc-list")
+        .args([":spacing=mono", "family"])
+        .output();
     let mut v: Vec<String> = match out {
         Ok(o) => String::from_utf8_lossy(&o.stdout)
             .lines()
@@ -133,7 +149,10 @@ pub fn font_families() -> Vec<String> {
 
 /// Tệp phông fontconfig chọn cho một họ, kèm chỉ số mặt.
 pub fn font_file(family: &str) -> Option<(PathBuf, u32)> {
-    let o = std::process::Command::new("fc-match").args(["-f", "%{file}\n%{index}", family]).output().ok()?;
+    let o = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}\n%{index}", family])
+        .output()
+        .ok()?;
     let s = String::from_utf8_lossy(&o.stdout).into_owned();
     let mut it = s.lines();
     let file = PathBuf::from(it.next()?);

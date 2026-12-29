@@ -26,11 +26,18 @@ pub struct Input {
 impl Input {
     pub fn from_file(p: &Path) -> Result<Input, String> {
         let text = crate::doc::read_text(p).map_err(|e| e.to_string())?;
-        Ok(Input { text, path: Some(p.to_path_buf()), error: None })
+        Ok(Input {
+            text,
+            path: Some(p.to_path_buf()),
+            error: None,
+        })
     }
 
     pub fn name(&self) -> Option<String> {
-        self.path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned())
+        self.path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
     }
 }
 
@@ -57,7 +64,11 @@ pub struct CompareTab {
 }
 
 fn green(dark: bool) -> Color32 {
-    if dark { Color32::from_rgb(0x4c, 0xc2, 0x6a) } else { Color32::from_rgb(0x10, 0x7c, 0x10) }
+    if dark {
+        Color32::from_rgb(0x4c, 0xc2, 0x6a)
+    } else {
+        Color32::from_rgb(0x10, 0x7c, 0x10)
+    }
 }
 
 pub fn kind_color(k: ChangeKind, v: &egui::Visuals) -> Color32 {
@@ -112,16 +123,26 @@ impl CompareTab {
         let (tx, rx) = channel();
         let c = ctx.clone();
         std::thread::spawn(move || {
-            let opts = wj::Options { strict: false, lines: wj::Lines::Auto, progress: None, cancel: None };
+            let opts = wj::Options {
+                strict: false,
+                lines: wj::Lines::Auto,
+                progress: None,
+                cancel: None,
+            };
             let pa = Doc::parse(a, &opts);
             let pb = Doc::parse(b, &opts);
             let err = |r: &Result<Doc, wj::ParseError>| {
-                r.as_ref().err().map(|e| tr!("status.error_at", l = e.line, c = e.col, msg = e.message()))
+                r.as_ref()
+                    .err()
+                    .map(|e| tr!("status.error_at", l = e.line, c = e.col, msg = e.message()))
             };
             let r = match (pa, pb) {
                 (Ok(a), Ok(b)) => {
                     let cmp = diff::compare(&a, &b, DiffOptions { fold_same: fold });
-                    Ok(Outcome { docs: Arc::new((a, b)), cmp })
+                    Ok(Outcome {
+                        docs: Arc::new((a, b)),
+                        cmp,
+                    })
                 }
                 (ra, rb) => Err((err(&ra), err(&rb))),
             };
@@ -134,7 +155,13 @@ impl CompareTab {
     /// Đổi "chỉ hiện chỗ khác": so lại trên bản đã parse.
     fn refold(&mut self) {
         if let Some(o) = &mut self.result {
-            o.cmp = diff::compare(&o.docs.0, &o.docs.1, DiffOptions { fold_same: self.fold_same });
+            o.cmp = diff::compare(
+                &o.docs.0,
+                &o.docs.1,
+                DiffOptions {
+                    fold_same: self.fold_same,
+                },
+            );
             self.current = None;
         }
     }
@@ -196,7 +223,14 @@ pub enum Request {
     Paste { right: bool },
 }
 
-pub fn ui(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Color32, fg: Color32) -> Vec<Request> {
+pub fn ui(
+    ui: &mut Ui,
+    t: &mut CompareTab,
+    font: &FontId,
+    pal: &Palette,
+    bg: Color32,
+    fg: Color32,
+) -> Vec<Request> {
     let mut req = vec![];
     let ctx = ui.ctx().clone();
     if t.editing || t.result.is_none() {
@@ -210,24 +244,42 @@ pub fn ui(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
     req
 }
 
-fn inputs(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Color32, req: &mut Vec<Request>) {
+fn inputs(
+    ui: &mut Ui,
+    t: &mut CompareTab,
+    font: &FontId,
+    pal: &Palette,
+    bg: Color32,
+    req: &mut Vec<Request>,
+) {
     let ctx = ui.ctx().clone();
     // dưới cùng: So sánh (Accent), Đổi bên, Xem kết quả
     egui::Panel::bottom(Id::unique(("cmp_buttons", t.id)))
         .exact_size(tk::TOOLBAR_H + 16.0)
-        .frame(egui::Frame::new().fill(ui.visuals().panel_fill).inner_margin(egui::Margin::symmetric(12, 8)))
+        .frame(
+            egui::Frame::new()
+                .fill(ui.visuals().panel_fill)
+                .inner_margin(egui::Margin::symmetric(12, 8)),
+        )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = tk::SPACE_8;
-                let ready = !t.left.text.trim().is_empty() && !t.right.text.trim().is_empty() && !t.busy();
-                let b = ui.add_enabled(ready, w11ui::button::accent(tr!("cmp.run")).min_width(120.0)).on_hover_text(tr!("cmp.run_tip"));
+                let ready =
+                    !t.left.text.trim().is_empty() && !t.right.text.trim().is_empty() && !t.busy();
+                let b = ui
+                    .add_enabled(
+                        ready,
+                        w11ui::button::accent(tr!("cmp.run")).min_width(120.0),
+                    )
+                    .on_hover_text(tr!("cmp.run_tip"));
                 if b.clicked() {
                     t.run(&ctx);
                 }
                 if ui.add(w11ui::button::standard(tr!("cmp.swap"))).clicked() {
                     std::mem::swap(&mut t.left, &mut t.right);
                 }
-                if t.result.is_some() && ui.add(w11ui::button::standard(tr!("cmp.back"))).clicked() {
+                if t.result.is_some() && ui.add(w11ui::button::standard(tr!("cmp.back"))).clicked()
+                {
                     t.editing = false;
                 }
                 if t.busy() {
@@ -239,24 +291,56 @@ fn inputs(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
     egui::Panel::left(Id::unique(("cmp_left", t.id)))
         .resizable(false)
         .exact_size((w / 2.0).floor())
-        .frame(egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 6, top: 8, bottom: 8 }))
-        .show(ui, |ui| input_ui(ui, t.id, false, &mut t.left, font, pal, bg, req));
+        .frame(egui::Frame::new().inner_margin(egui::Margin {
+            left: 12,
+            right: 6,
+            top: 8,
+            bottom: 8,
+        }))
+        .show(ui, |ui| {
+            input_ui(ui, t.id, false, &mut t.left, font, pal, bg, req)
+        });
     egui::CentralPanel::default()
-        .frame(egui::Frame::new().inner_margin(egui::Margin { left: 6, right: 12, top: 8, bottom: 8 }))
-        .show(ui, |ui| input_ui(ui, t.id, true, &mut t.right, font, pal, bg, req));
+        .frame(egui::Frame::new().inner_margin(egui::Margin {
+            left: 6,
+            right: 12,
+            top: 8,
+            bottom: 8,
+        }))
+        .show(ui, |ui| {
+            input_ui(ui, t.id, true, &mut t.right, font, pal, bg, req)
+        });
 }
 
 #[allow(clippy::too_many_arguments)]
-fn input_ui(ui: &mut Ui, id: u64, right: bool, inp: &mut Input, font: &FontId, pal: &Palette, bg: Color32, req: &mut Vec<Request>) {
+fn input_ui(
+    ui: &mut Ui,
+    id: u64,
+    right: bool,
+    inp: &mut Input,
+    font: &FontId,
+    pal: &Palette,
+    bg: Color32,
+    req: &mut Vec<Request>,
+) {
     let c = tk::colors(ui.visuals());
     ui.horizontal(|ui| {
         ui.set_height(tk::CONTROL_H);
         ui.spacing_mut().item_spacing.x = tk::SPACE_8;
-        let side = if right { tr!("cmp.right") } else { tr!("cmp.left") };
+        let side = if right {
+            tr!("cmp.right")
+        } else {
+            tr!("cmp.left")
+        };
         ui.label(RichText::new(side).strong());
         if let Some(n) = inp.name() {
             ui.add(egui::Label::new(RichText::new(n).color(c.text_secondary)).truncate())
-                .on_hover_text(inp.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default());
+                .on_hover_text(
+                    inp.path
+                        .as_ref()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_default(),
+                );
         }
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = tk::SPACE_2;
@@ -275,12 +359,16 @@ fn input_ui(ui: &mut Ui, id: u64, right: bool, inp: &mut Input, font: &FontId, p
     let err_h = if inp.error.is_some() { 24.0 } else { 0.0 };
     let h = (ui.available_height() - err_h).max(60.0);
     if inp.text.len() > EDIT_MAX {
-        egui::Frame::new().fill(bg).corner_radius(tk::RADIUS_MD).stroke(Stroke::new(1.0, c.stroke_divider)).show(ui, |ui| {
-            ui.set_min_size(vec2(ui.available_width(), h));
-            ui.centered_and_justified(|ui| {
-                ui.label(tr!("cmp.big", size = human_size(inp.text.len())));
+        egui::Frame::new()
+            .fill(bg)
+            .corner_radius(tk::RADIUS_MD)
+            .stroke(Stroke::new(1.0, c.stroke_divider))
+            .show(ui, |ui| {
+                ui.set_min_size(vec2(ui.available_width(), h));
+                ui.centered_and_justified(|ui| {
+                    ui.label(tr!("cmp.big", size = human_size(inp.text.len())));
+                });
             });
-        });
     } else {
         let pal = *pal;
         let font2 = font.clone();
@@ -289,23 +377,32 @@ fn input_ui(ui: &mut Ui, id: u64, right: bool, inp: &mut Input, font: &FontId, p
             job.wrap.max_width = wrap;
             ui.fonts_mut(|f| f.layout_job(job))
         };
-        egui::Frame::new().fill(bg).corner_radius(tk::RADIUS_MD).stroke(Stroke::new(1.0, c.stroke_divider)).show(ui, |ui| {
-            egui::ScrollArea::both().id_salt(("cmp_in", id, right)).max_height(h).min_scrolled_height(h).auto_shrink(false).show(ui, |ui| {
-                let r = ui.add(
-                    egui::TextEdit::multiline(&mut inp.text)
-                        .font(font.clone())
-                        .code_editor()
-                        .frame(egui::Frame::NONE)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(((h / 18.0) as usize).max(4))
-                        .hint_text(tr!("cmp.hint"))
-                        .layouter(&mut layouter),
-                );
-                if r.changed() {
-                    inp.error = None;
-                }
+        egui::Frame::new()
+            .fill(bg)
+            .corner_radius(tk::RADIUS_MD)
+            .stroke(Stroke::new(1.0, c.stroke_divider))
+            .show(ui, |ui| {
+                egui::ScrollArea::both()
+                    .id_salt(("cmp_in", id, right))
+                    .max_height(h)
+                    .min_scrolled_height(h)
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        let r = ui.add(
+                            egui::TextEdit::multiline(&mut inp.text)
+                                .font(font.clone())
+                                .code_editor()
+                                .frame(egui::Frame::NONE)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(((h / 18.0) as usize).max(4))
+                                .hint_text(tr!("cmp.hint"))
+                                .layouter(&mut layouter),
+                        );
+                        if r.changed() {
+                            inp.error = None;
+                        }
+                    });
             });
-        });
     }
     if let Some(e) = &inp.error {
         ui.add_space(tk::SPACE_4);
@@ -315,7 +412,11 @@ fn input_ui(ui: &mut Ui, id: u64, right: bool, inp: &mut Input, font: &FontId, p
 
 /// Số đếm có dấu phân cách hàng nghìn theo ngôn ngữ (vi: 8.400.002, en: 8,400,002).
 pub fn count(n: usize) -> String {
-    let sep = if w11ui::i18n::current().starts_with("vi") { '.' } else { ',' };
+    let sep = if w11ui::i18n::current().starts_with("vi") {
+        '.'
+    } else {
+        ','
+    };
     let d = n.to_string();
     let mut out = String::new();
     for (k, ch) in d.chars().enumerate() {
@@ -345,28 +446,47 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
     let v = ui.visuals().clone();
     let c = tk::colors(&v);
     let Some(o) = &t.result else { return };
-    let (na, nr, nc) = (o.cmp.count(ChangeKind::Added), o.cmp.count(ChangeKind::Removed), o.cmp.count(ChangeKind::Changed));
+    let (na, nr, nc) = (
+        o.cmp.count(ChangeKind::Added),
+        o.cmp.count(ChangeKind::Removed),
+        o.cmp.count(ChangeKind::Changed),
+    );
     let equal = o.cmp.is_equal();
     // dải tóm tắt
     let mut refold = false;
     let mut step: Option<bool> = None;
     egui::Panel::top(Id::unique(("cmp_summary", t.id)))
         .exact_size(tk::TOOLBAR_H + 4.0)
-        .frame(egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::symmetric(12, 4)))
+        .frame(
+            egui::Frame::new()
+                .fill(v.panel_fill)
+                .inner_margin(egui::Margin::symmetric(12, 4)),
+        )
         .show_separator_line(true)
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = tk::SPACE_12;
                 if equal {
-                    ui.label(RichText::new(tr!("cmp.equal")).color(green(v.dark_mode)).strong());
+                    ui.label(
+                        RichText::new(tr!("cmp.equal"))
+                            .color(green(v.dark_mode))
+                            .strong(),
+                    );
                 } else {
-                    for (k, n) in [(ChangeKind::Added, na), (ChangeKind::Removed, nr), (ChangeKind::Changed, nc)] {
+                    for (k, n) in [
+                        (ChangeKind::Added, na),
+                        (ChangeKind::Removed, nr),
+                        (ChangeKind::Changed, nc),
+                    ] {
                         let label = match k {
                             ChangeKind::Added => tr!("cmp.added", n = n),
                             ChangeKind::Removed => tr!("cmp.removed", n = n),
                             ChangeKind::Changed => tr!("cmp.changed", n = n),
                         };
-                        ui.label(RichText::new(format!("{} {label}", kind_glyph(k))).color(kind_color(k, &v)));
+                        ui.label(
+                            RichText::new(format!("{} {label}", kind_glyph(k)))
+                                .color(kind_color(k, &v)),
+                        );
                     }
                 }
                 tk::vsep(ui);
@@ -375,7 +495,10 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = tk::SPACE_8;
-                    if ui.add(w11ui::button::standard(tr!("cmp.edit_inputs"))).clicked() {
+                    if ui
+                        .add(w11ui::button::standard(tr!("cmp.edit_inputs")))
+                        .clicked()
+                    {
                         t.editing = true;
                     }
                     if ui.add(w11ui::button::standard(tr!("cmp.swap"))).clicked() {
@@ -412,7 +535,11 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
             .resizable(true)
             .default_size(300.0)
             .size_range(200.0..=520.0)
-            .frame(egui::Frame::new().fill(v.panel_fill).inner_margin(tk::margin_sidebar()))
+            .frame(
+                egui::Frame::new()
+                    .fill(v.panel_fill)
+                    .inner_margin(tk::margin_sidebar()),
+            )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(tk::SPACE_12);
@@ -420,29 +547,56 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
                 });
                 ui.add_space(tk::SPACE_4);
                 let row_h = tk::ROW_H;
-                egui::ScrollArea::vertical().id_salt(("cmp_list_scroll", t.id)).auto_shrink(false).show_rows(ui, row_h, o.cmp.changes.len(), |ui, range| {
-                    for k in range {
-                        let ch = &o.cmp.changes[k];
-                        let w = ui.available_width();
-                        let (rect, resp) = ui.allocate_exact_size(vec2(w, row_h), Sense::click());
-                        let sel = t.current == Some(k);
-                        if let Some(f) = icons::subtle_fill(ui, &resp, sel) {
-                            ui.painter().rect_filled(rect, tk::RADIUS_MD, f);
+                egui::ScrollArea::vertical()
+                    .id_salt(("cmp_list_scroll", t.id))
+                    .auto_shrink(false)
+                    .show_rows(ui, row_h, o.cmp.changes.len(), |ui, range| {
+                        for k in range {
+                            let ch = &o.cmp.changes[k];
+                            let w = ui.available_width();
+                            let (rect, resp) =
+                                ui.allocate_exact_size(vec2(w, row_h), Sense::click());
+                            let sel = t.current == Some(k);
+                            if let Some(f) = icons::subtle_fill(ui, &resp, sel) {
+                                ui.painter().rect_filled(rect, tk::RADIUS_MD, f);
+                            }
+                            if sel {
+                                tk::paint_selection_pill(ui, rect);
+                            }
+                            let col = kind_color(ch.kind, &v);
+                            ui.painter().text(
+                                pos2(rect.min.x + 18.0, rect.center().y),
+                                egui::Align2::CENTER_CENTER,
+                                kind_glyph(ch.kind),
+                                FontId::monospace(tk::TEXT_BODY),
+                                col,
+                            );
+                            let tr_ = Rect::from_min_max(
+                                pos2(rect.min.x + 32.0, rect.min.y),
+                                pos2(rect.max.x - 8.0, rect.max.y),
+                            );
+                            let g = ui.painter().layout_no_wrap(
+                                ch.path.clone(),
+                                FontId::monospace(tk::TEXT_SMALL),
+                                v.text_color(),
+                            );
+                            ui.painter()
+                                .with_clip_rect(tr_.intersect(ui.clip_rect()))
+                                .galley(
+                                    pos2(tr_.min.x, rect.center().y - g.size().y / 2.0),
+                                    g.clone(),
+                                    v.text_color(),
+                                );
+                            let resp = if g.size().x > tr_.width() {
+                                resp.on_hover_text(&ch.path)
+                            } else {
+                                resp
+                            };
+                            if resp.clicked() {
+                                go = Some(k);
+                            }
                         }
-                        if sel {
-                            tk::paint_selection_pill(ui, rect);
-                        }
-                        let col = kind_color(ch.kind, &v);
-                        ui.painter().text(pos2(rect.min.x + 18.0, rect.center().y), egui::Align2::CENTER_CENTER, kind_glyph(ch.kind), FontId::monospace(tk::TEXT_BODY), col);
-                        let tr_ = Rect::from_min_max(pos2(rect.min.x + 32.0, rect.min.y), pos2(rect.max.x - 8.0, rect.max.y));
-                        let g = ui.painter().layout_no_wrap(ch.path.clone(), FontId::monospace(tk::TEXT_SMALL), v.text_color());
-                        ui.painter().with_clip_rect(tr_.intersect(ui.clip_rect())).galley(pos2(tr_.min.x, rect.center().y - g.size().y / 2.0), g.clone(), v.text_color());
-                        let resp = if g.size().x > tr_.width() { resp.on_hover_text(&ch.path) } else { resp };
-                        if resp.clicked() {
-                            go = Some(k);
-                        }
-                    }
-                });
+                    });
             });
     }
     if let Some(k) = go {
@@ -453,81 +607,113 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
     // hai cột
     let cur_change = t.current;
     let mut clicked: Option<usize> = None;
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(bg)).show(ui, |ui| {
-        let row_h = (ui.fonts_mut(|f| f.row_height(font)) + 6.0).round();
-        let char_w = ui.fonts_mut(|f| f.glyph_width(font, '0'));
-        let full = ui.available_rect_before_wrap();
-        let half = (full.width() / 2.0).floor();
-        // tiêu đề hai cột
-        let head_h = tk::CONTROL_H;
-        let head = Rect::from_min_size(full.min, vec2(full.width(), head_h));
-        ui.painter().rect_filled(head, 0.0, v.panel_fill);
-        let name = |i: &Input, d: &str| i.name().unwrap_or_else(|| d.to_string());
-        for (k, label) in [(0, name(&t.left, &tr!("cmp.left"))), (1, name(&t.right, &tr!("cmp.right")))] {
-            let x = full.min.x + k as f32 * half + 12.0;
-            ui.painter().text(pos2(x, head.center().y), egui::Align2::LEFT_CENTER, label, FontId::proportional(tk::TEXT_SMALL), c.text_secondary);
-        }
-        ui.painter().hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, c.stroke_divider));
-        ui.advance_cursor_after_rect(head);
-        let mut area = egui::ScrollArea::vertical().id_salt(("cmp_rows", t.id)).auto_shrink(false);
-        if let Some(r) = t.scroll_to.take() {
-            let view_h = ui.available_height();
-            area = area.vertical_scroll_offset((r as f32 * row_h - view_h / 3.0).max(0.0));
-        }
-        area.show_rows(ui, row_h, o.cmp.rows.len(), |ui, range| {
-            for k in range {
-                let row = &o.cmp.rows[k];
-                let w = ui.available_width();
-                let (rect, resp) = ui.allocate_exact_size(vec2(w, row_h), Sense::click());
-                let half = (w / 2.0).floor();
-                let ra = Rect::from_min_size(rect.min, vec2(half, row_h));
-                let rb = Rect::from_min_max(pos2(rect.min.x + half, rect.min.y), rect.max);
-                let is_cur = row.change.is_some() && row.change == cur_change;
-                let alpha = if is_cur { 0.34 } else { 0.16 };
-                let tint = |col: Color32| col.gamma_multiply(alpha);
-                match row.status {
-                    Status::Removed => {
-                        ui.painter().rect_filled(ra, 0.0, tint(c.danger));
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new().fill(bg))
+        .show(ui, |ui| {
+            let row_h = (ui.fonts_mut(|f| f.row_height(font)) + 6.0).round();
+            let char_w = ui.fonts_mut(|f| f.glyph_width(font, '0'));
+            let full = ui.available_rect_before_wrap();
+            let half = (full.width() / 2.0).floor();
+            // tiêu đề hai cột
+            let head_h = tk::CONTROL_H;
+            let head = Rect::from_min_size(full.min, vec2(full.width(), head_h));
+            ui.painter().rect_filled(head, 0.0, v.panel_fill);
+            let name = |i: &Input, d: &str| i.name().unwrap_or_else(|| d.to_string());
+            for (k, label) in [
+                (0, name(&t.left, &tr!("cmp.left"))),
+                (1, name(&t.right, &tr!("cmp.right"))),
+            ] {
+                let x = full.min.x + k as f32 * half + 12.0;
+                ui.painter().text(
+                    pos2(x, head.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    FontId::proportional(tk::TEXT_SMALL),
+                    c.text_secondary,
+                );
+            }
+            ui.painter().hline(
+                head.x_range(),
+                head.bottom() - 0.5,
+                Stroke::new(1.0, c.stroke_divider),
+            );
+            ui.advance_cursor_after_rect(head);
+            let mut area = egui::ScrollArea::vertical()
+                .id_salt(("cmp_rows", t.id))
+                .auto_shrink(false);
+            if let Some(r) = t.scroll_to.take() {
+                let view_h = ui.available_height();
+                area = area.vertical_scroll_offset((r as f32 * row_h - view_h / 3.0).max(0.0));
+            }
+            area.show_rows(ui, row_h, o.cmp.rows.len(), |ui, range| {
+                for k in range {
+                    let row = &o.cmp.rows[k];
+                    let w = ui.available_width();
+                    let (rect, resp) = ui.allocate_exact_size(vec2(w, row_h), Sense::click());
+                    let half = (w / 2.0).floor();
+                    let ra = Rect::from_min_size(rect.min, vec2(half, row_h));
+                    let rb = Rect::from_min_max(pos2(rect.min.x + half, rect.min.y), rect.max);
+                    let is_cur = row.change.is_some() && row.change == cur_change;
+                    let alpha = if is_cur { 0.34 } else { 0.16 };
+                    let tint = |col: Color32| col.gamma_multiply(alpha);
+                    match row.status {
+                        Status::Removed => {
+                            ui.painter().rect_filled(ra, 0.0, tint(c.danger));
+                        }
+                        Status::Added => {
+                            ui.painter().rect_filled(rb, 0.0, tint(green(v.dark_mode)));
+                        }
+                        Status::Changed => {
+                            ui.painter().rect_filled(ra, 0.0, tint(c.warning));
+                            ui.painter().rect_filled(rb, 0.0, tint(c.warning));
+                        }
+                        _ => {}
                     }
-                    Status::Added => {
-                        ui.painter().rect_filled(rb, 0.0, tint(green(v.dark_mode)));
-                    }
-                    Status::Changed => {
-                        ui.painter().rect_filled(ra, 0.0, tint(c.warning));
-                        ui.painter().rect_filled(rb, 0.0, tint(c.warning));
-                    }
-                    _ => {}
-                }
-                // bên trống: kẻ chéo nhạt
-                for (side, r) in [(&row.a, ra), (&row.b, rb)] {
-                    if side.is_none() && row.status != Status::Same {
-                        let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
-                        let mut x = r.min.x - row_h;
-                        while x < r.max.x {
-                            p.line_segment([pos2(x, r.max.y), pos2(x + row_h, r.min.y)], Stroke::new(1.0, c.stroke_divider.gamma_multiply(0.5)));
-                            x += 8.0;
+                    // bên trống: kẻ chéo nhạt
+                    for (side, r) in [(&row.a, ra), (&row.b, rb)] {
+                        if side.is_none() && row.status != Status::Same {
+                            let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
+                            let mut x = r.min.x - row_h;
+                            while x < r.max.x {
+                                p.line_segment(
+                                    [pos2(x, r.max.y), pos2(x + row_h, r.min.y)],
+                                    Stroke::new(1.0, c.stroke_divider.gamma_multiply(0.5)),
+                                );
+                                x += 8.0;
+                            }
                         }
                     }
-                }
-                if is_cur {
-                    ui.painter().vline(rect.min.x + 1.5, rect.y_range(), Stroke::new(tk::STROKE_INDICATOR, v.selection.stroke.color));
-                }
-                ui.painter().vline(rect.min.x + half, rect.y_range(), Stroke::new(1.0, c.stroke_divider));
-                let indent = row.depth as f32 * 2.0 * char_w;
-                for (side, r) in [(&row.a, ra), (&row.b, rb)] {
-                    if let Some(s) = side {
-                        let job = highlight::layout_job(&s.text, font.clone(), pal);
-                        let g = ui.fonts_mut(|f| f.layout_job(job));
-                        let clip = r.shrink2(vec2(10.0, 0.0)).intersect(ui.clip_rect());
-                        ui.painter().with_clip_rect(clip).galley(pos2(r.min.x + 12.0 + indent, r.center().y - g.size().y / 2.0), g, fg);
+                    if is_cur {
+                        ui.painter().vline(
+                            rect.min.x + 1.5,
+                            rect.y_range(),
+                            Stroke::new(tk::STROKE_INDICATOR, v.selection.stroke.color),
+                        );
+                    }
+                    ui.painter().vline(
+                        rect.min.x + half,
+                        rect.y_range(),
+                        Stroke::new(1.0, c.stroke_divider),
+                    );
+                    let indent = row.depth as f32 * 2.0 * char_w;
+                    for (side, r) in [(&row.a, ra), (&row.b, rb)] {
+                        if let Some(s) = side {
+                            let job = highlight::layout_job(&s.text, font.clone(), pal);
+                            let g = ui.fonts_mut(|f| f.layout_job(job));
+                            let clip = r.shrink2(vec2(10.0, 0.0)).intersect(ui.clip_rect());
+                            ui.painter().with_clip_rect(clip).galley(
+                                pos2(r.min.x + 12.0 + indent, r.center().y - g.size().y / 2.0),
+                                g,
+                                fg,
+                            );
+                        }
+                    }
+                    if resp.clicked() {
+                        clicked = row.change;
                     }
                 }
-                if resp.clicked() {
-                    clicked = row.change;
-                }
-            }
+            });
         });
-    });
     if let Some(k) = clicked {
         t.current = Some(k);
     }

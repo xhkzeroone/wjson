@@ -35,14 +35,18 @@ pub fn pick(d: &Doc, sel: Option<u32>) -> Option<u32> {
     if d.is_empty() {
         return None;
     }
-    let objs = |a: u32| d.kind(a) == Kind::Arr && d.children(a).take(20).any(|c| d.kind(c) == Kind::Obj);
+    let objs =
+        |a: u32| d.kind(a) == Kind::Arr && d.children(a).take(20).any(|c| d.kind(c) == Kind::Obj);
     if let Some(s) = sel.filter(|&s| (s as usize) < d.len()) {
         let mut chain = vec![s];
         chain.extend(d.ancestors(s));
         if let Some(&a) = chain.iter().find(|&&a| objs(a)) {
             return Some(a);
         }
-        if let Some(&a) = chain.iter().find(|&&a| d.kind(a) == Kind::Arr && !(d.lines && a == 0)) {
+        if let Some(&a) = chain
+            .iter()
+            .find(|&&a| d.kind(a) == Kind::Arr && !(d.lines && a == 0))
+        {
             return Some(a);
         }
     }
@@ -55,9 +59,10 @@ pub fn pick(d: &Doc, sel: Option<u32>) -> Option<u32> {
             return Some(c);
         }
         if d.kind(c) == Kind::Obj
-            && let Some(g) = d.children(c).find(|&g| objs(g)) {
-                return Some(g);
-            }
+            && let Some(g) = d.children(c).find(|&g| objs(g))
+        {
+            return Some(g);
+        }
     }
     None
 }
@@ -92,7 +97,9 @@ fn sort_key(d: &Doc, i: u32) -> SortKey {
 }
 
 fn cmp_keys(a: &SortKey, b: &SortKey) -> Ordering {
-    rank(a).cmp(&rank(b)).then_with(|| a.partial_cmp(b).unwrap_or(Ordering::Equal))
+    rank(a)
+        .cmp(&rank(b))
+        .then_with(|| a.partial_cmp(b).unwrap_or(Ordering::Equal))
 }
 
 impl TableState {
@@ -105,7 +112,10 @@ impl TableState {
     /// Sau khi parse lại.
     pub fn on_parsed(&mut self, d: &Doc, sel: Option<u32>) {
         let a = match &self.ptr {
-            Some(p) => d.resolve_pointer(p).filter(|&a| d.kind(a) == Kind::Arr).or_else(|| pick(d, sel)),
+            Some(p) => d
+                .resolve_pointer(p)
+                .filter(|&a| d.kind(a) == Kind::Arr)
+                .or_else(|| pick(d, sel)),
             None => pick(d, sel),
         };
         self.array = a;
@@ -117,14 +127,19 @@ impl TableState {
         // giữ bề rộng cột theo tên
         for (k, c) in self.cols.iter().enumerate() {
             if let Some(j) = old_cols.iter().position(|o| o == c)
-                && let (Some(w), Some(ow)) = (self.widths.get_mut(k + 1 + self.scalar as usize), old_w.get(j + 1 + self.scalar as usize)) {
-                    *w = *ow;
-                }
+                && let (Some(w), Some(ow)) = (
+                    self.widths.get_mut(k + 1 + self.scalar as usize),
+                    old_w.get(j + 1 + self.scalar as usize),
+                )
+            {
+                *w = *ow;
+            }
         }
         if let Some((c, asc)) = sort
-            && c < self.col_count() {
-                self.sort_by(d, c, asc);
-            }
+            && c < self.col_count()
+        {
+            self.sort_by(d, c, asc);
+        }
     }
 
     /// Nút chọn đổi: theo nó nếu người dùng chưa ghim mảng.
@@ -157,10 +172,11 @@ impl TableState {
                             break;
                         }
                         if let Some(k) = d.key(c)
-                            && !seen.contains(k.as_ref()) {
-                                seen.insert(k.to_string());
-                                self.cols.push(k.into_owned());
-                            }
+                            && !seen.contains(k.as_ref())
+                        {
+                            seen.insert(k.to_string());
+                            self.cols.push(k.into_owned());
+                        }
                     }
                 } else {
                     self.scalar = true;
@@ -192,13 +208,21 @@ impl TableState {
             if c == 0 {
                 return (d.kind(r) != Kind::Obj).then_some(r);
             }
-            return (d.kind(r) == Kind::Obj).then(|| d.member(r, &self.cols[c - 1])).flatten();
+            return (d.kind(r) == Kind::Obj)
+                .then(|| d.member(r, &self.cols[c - 1]))
+                .flatten();
         }
-        (d.kind(r) == Kind::Obj).then(|| d.member(r, &self.cols[c])).flatten()
+        (d.kind(r) == Kind::Obj)
+            .then(|| d.member(r, &self.cols[c]))
+            .flatten()
     }
 
     pub fn sort_by(&mut self, d: &Doc, c: usize, asc: bool) {
-        let mut keyed: Vec<(Option<SortKey>, u32)> = self.order.iter().map(|&r| (self.cell(d, r, c).map(|x| sort_key(d, x)), r)).collect();
+        let mut keyed: Vec<(Option<SortKey>, u32)> = self
+            .order
+            .iter()
+            .map(|&r| (self.cell(d, r, c).map(|x| sort_key(d, x)), r))
+            .collect();
         keyed.sort_by(|a, b| match (&a.0, &b.0) {
             // ô trống luôn ở cuối
             (None, None) => a.1.cmp(&b.1),
@@ -228,12 +252,15 @@ impl TableState {
     /// Cuộn tới hàng chứa nút `i`.
     pub fn reveal_node(&mut self, d: &Doc, i: u32) {
         let Some(a) = self.array else { return };
-        let row = std::iter::once(i).chain(d.ancestors(i)).find(|&x| d.parent(x) == Some(a));
+        let row = std::iter::once(i)
+            .chain(d.ancestors(i))
+            .find(|&x| d.parent(x) == Some(a));
         if let Some(r) = row
-            && let Some(k) = self.order.iter().position(|&x| x == r) {
-                self.scroll_to = Some(k);
-                self.selected = Some(i);
-            }
+            && let Some(k) = self.order.iter().position(|&x| x == r)
+        {
+            self.scroll_to = Some(k);
+            self.selected = Some(i);
+        }
     }
 }
 
@@ -295,7 +322,11 @@ fn short(d: &Doc, i: u32) -> String {
     match d.kind(i) {
         Kind::Str => {
             let s = d.str_value(i);
-            let mut t: String = s.chars().take(200).map(|c| if c == '\n' { '↵' } else { c }).collect();
+            let mut t: String = s
+                .chars()
+                .take(200)
+                .map(|c| if c == '\n' { '↵' } else { c })
+                .collect();
             if s.chars().count() > 200 {
                 t.push('…');
             }
@@ -316,11 +347,21 @@ fn color(d: &Doc, i: u32, pal: &Palette, fg: Color32) -> Color32 {
     }
 }
 
-pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pal: &Palette, fg: Color32) -> Vec<Event> {
+pub fn show(
+    ui: &mut Ui,
+    id: Id,
+    d: &Doc,
+    st: &mut TableState,
+    font: &FontId,
+    pal: &Palette,
+    fg: Color32,
+) -> Vec<Event> {
     let mut ev = vec![];
     let Some(_arr) = st.array else { return ev };
     let c = w11ui::tokens::colors(ui.visuals());
-    let row_h = (ui.fonts_mut(|f| f.row_height(font)) + 10.0).round().max(w11ui::tokens::CONTROL_H_COMPACT + 4.0);
+    let row_h = (ui.fonts_mut(|f| f.row_height(font)) + 10.0)
+        .round()
+        .max(w11ui::tokens::CONTROL_H_COMPACT + 4.0);
     let char_w = ui.fonts_mut(|f| f.glyph_width(font, '0'));
     let head_font = FontId::proportional(w11ui::tokens::TEXT_SMALL + 0.5);
     let ncols = st.col_count();
@@ -343,11 +384,15 @@ pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pa
     }
     let total_w: f32 = st.widths.iter().sum();
     let nrows = st.order.len();
-    let mut area = egui::ScrollArea::both().auto_shrink(false).id_salt(id.with("scroll"));
+    let mut area = egui::ScrollArea::both()
+        .auto_shrink(false)
+        .id_salt(id.with("scroll"));
     if let Some(k) = st.scroll_to.take() {
         let y = k as f32 * row_h;
         let view_h = ui.available_height();
-        let cur = egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(id.with("scroll"))).map(|s| s.clamped_offset().y);
+        let cur =
+            egui::scroll_area::State::load(ui.ctx(), ui.make_persistent_id(id.with("scroll")))
+                .map(|s| s.clamped_offset().y);
         if !cur.is_some_and(|o| y >= o && y + 2.0 * row_h <= o + view_h) {
             area = area.vertical_scroll_offset((y - view_h / 3.0).max(0.0));
         }
@@ -355,17 +400,24 @@ pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pa
     let mut sort_click = None;
     let mut resize: Option<(usize, f32)> = None;
     area.show_viewport(ui, |ui, vp| {
-        let content = vec2(total_w.max(ui.available_width()), (nrows as f32 + 1.0) * row_h);
+        let content = vec2(
+            total_w.max(ui.available_width()),
+            (nrows as f32 + 1.0) * row_h,
+        );
         let (rect, _) = ui.allocate_exact_size(content, Sense::hover());
         let o = rect.min;
         let p = ui.painter().clone();
         let first = ((vp.min.y / row_h).floor() as usize).saturating_sub(1);
         let last = (((vp.max.y / row_h).ceil() as usize) + 1).min(nrows);
-        let xs: Vec<f32> = st.widths.iter().scan(0.0, |acc, w| {
-            let x = *acc;
-            *acc += w;
-            Some(x)
-        }).collect();
+        let xs: Vec<f32> = st
+            .widths
+            .iter()
+            .scan(0.0, |acc, w| {
+                let x = *acc;
+                *acc += w;
+                Some(x)
+            })
+            .collect();
         for k in first..last {
             let r = st.order[k];
             let y = o.y + (k as f32 + 1.0) * row_h;
@@ -376,13 +428,26 @@ pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pa
             } else if k % 2 == 1 {
                 p.rect_filled(row_rect, 0.0, c.subtle_hover.gamma_multiply(0.5));
             }
-            p.hline(row_rect.x_range(), row_rect.bottom() - 0.5, Stroke::new(1.0, c.stroke_divider.gamma_multiply(0.6)));
+            p.hline(
+                row_rect.x_range(),
+                row_rect.bottom() - 0.5,
+                Stroke::new(1.0, c.stroke_divider.gamma_multiply(0.6)),
+            );
             // số thứ tự (vị trí trong mảng)
             let idx = d.node(r).idx;
             let cell0 = Rect::from_min_size(pos2(o.x + xs[0], y), vec2(st.widths[0], row_h));
-            p.text(pos2(cell0.right() - 8.0, cell0.center().y), Align2::RIGHT_CENTER, idx.to_string(), font.clone(), pal.meta);
+            p.text(
+                pos2(cell0.right() - 8.0, cell0.center().y),
+                Align2::RIGHT_CENTER,
+                idx.to_string(),
+                font.clone(),
+                pal.meta,
+            );
             for col in 0..ncols {
-                let cr = Rect::from_min_size(pos2(o.x + xs[col + 1], y), vec2(st.widths[col + 1], row_h));
+                let cr = Rect::from_min_size(
+                    pos2(o.x + xs[col + 1], y),
+                    vec2(st.widths[col + 1], row_h),
+                );
                 if cr.right() < o.x + vp.min.x || cr.left() > o.x + vp.max.x {
                     continue;
                 }
@@ -391,15 +456,36 @@ pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pa
                 if let Some(x) = node {
                     let sel = st.selected == Some(x);
                     if sel {
-                        p.rect_stroke(cr.shrink(1.0), 2.0, Stroke::new(1.5, ui.visuals().selection.stroke.color), egui::StrokeKind::Inside);
+                        p.rect_stroke(
+                            cr.shrink(1.0),
+                            2.0,
+                            Stroke::new(1.5, ui.visuals().selection.stroke.color),
+                            egui::StrokeKind::Inside,
+                        );
                     }
                     let text = short(d, x);
-                    let g = ui.painter().layout_no_wrap(text.clone(), font.clone(), color(d, x, pal, fg));
+                    let g = ui.painter().layout_no_wrap(
+                        text.clone(),
+                        font.clone(),
+                        color(d, x, pal, fg),
+                    );
                     let clip = cr.shrink2(vec2(8.0, 0.0));
                     let num = d.kind(x) == Kind::Num;
-                    let gx = if num { clip.right() - g.size().x } else { clip.left() };
-                    p.with_clip_rect(clip.intersect(p.clip_rect())).galley(pos2(gx.max(clip.left()), cr.center().y - g.size().y / 2.0), g.clone(), fg);
-                    let resp = if g.size().x > clip.width() { resp.on_hover_text(text) } else { resp };
+                    let gx = if num {
+                        clip.right() - g.size().x
+                    } else {
+                        clip.left()
+                    };
+                    p.with_clip_rect(clip.intersect(p.clip_rect())).galley(
+                        pos2(gx.max(clip.left()), cr.center().y - g.size().y / 2.0),
+                        g.clone(),
+                        fg,
+                    );
+                    let resp = if g.size().x > clip.width() {
+                        resp.on_hover_text(text)
+                    } else {
+                        resp
+                    };
                     if resp.clicked() {
                         st.selected = Some(x);
                         ev.push(Event::Select(x));
@@ -414,10 +500,21 @@ pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pa
         let hy = o.y + vp.min.y;
         let head = Rect::from_min_size(pos2(o.x, hy), vec2(content.x, row_h));
         p.rect_filled(head, 0.0, ui.visuals().panel_fill);
-        p.hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, c.stroke_divider));
-        p.text(pos2(o.x + st.widths[0] - 8.0, head.center().y), Align2::RIGHT_CENTER, "#", head_font.clone(), c.text_secondary);
+        p.hline(
+            head.x_range(),
+            head.bottom() - 0.5,
+            Stroke::new(1.0, c.stroke_divider),
+        );
+        p.text(
+            pos2(o.x + st.widths[0] - 8.0, head.center().y),
+            Align2::RIGHT_CENTER,
+            "#",
+            head_font.clone(),
+            c.text_secondary,
+        );
         for col in 0..ncols {
-            let cr = Rect::from_min_size(pos2(o.x + xs[col + 1], hy), vec2(st.widths[col + 1], row_h));
+            let cr =
+                Rect::from_min_size(pos2(o.x + xs[col + 1], hy), vec2(st.widths[col + 1], row_h));
             let resp = ui.interact(cr, id.with(("head", col)), Sense::click());
             if resp.hovered() {
                 p.rect_filled(cr, 0.0, c.subtle_hover);
@@ -429,15 +526,32 @@ pub fn show(ui: &mut Ui, id: Id, d: &Doc, st: &mut TableState, font: &FontId, pa
                 _ => "",
             };
             let clip = cr.shrink2(vec2(8.0, 0.0));
-            let g = ui.painter().layout_no_wrap(format!("{name}{arrow}"), head_font.clone(), ui.visuals().strong_text_color());
-            p.with_clip_rect(clip.intersect(p.clip_rect())).galley(pos2(clip.left(), cr.center().y - g.size().y / 2.0), g, fg);
-            p.vline(cr.left(), cr.y_range().shrink(6.0), Stroke::new(1.0, c.stroke_divider));
-            if resp.on_hover_text(tr!("table.sort_tip", c = name)).clicked() {
+            let g = ui.painter().layout_no_wrap(
+                format!("{name}{arrow}"),
+                head_font.clone(),
+                ui.visuals().strong_text_color(),
+            );
+            p.with_clip_rect(clip.intersect(p.clip_rect())).galley(
+                pos2(clip.left(), cr.center().y - g.size().y / 2.0),
+                g,
+                fg,
+            );
+            p.vline(
+                cr.left(),
+                cr.y_range().shrink(6.0),
+                Stroke::new(1.0, c.stroke_divider),
+            );
+            if resp
+                .on_hover_text(tr!("table.sort_tip", c = name))
+                .clicked()
+            {
                 sort_click = Some(col);
             }
             // mép phải: kéo để đổi bề rộng
             let edge = Rect::from_center_size(pos2(cr.right(), cr.center().y), vec2(8.0, row_h));
-            let er = ui.interact(edge, id.with(("edge", col)), Sense::drag()).on_hover_cursor(egui::CursorIcon::ResizeColumn);
+            let er = ui
+                .interact(edge, id.with(("edge", col)), Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::ResizeColumn);
             if er.dragged() {
                 resize = Some((col + 1, er.drag_delta().x));
             }
@@ -471,16 +585,32 @@ mod tests {
         assert_eq!(st.cols, ["id", "name", "tags", "city"]);
         assert!(!st.scalar);
         st.toggle_sort(&d, 0);
-        let ids: Vec<String> = st.order.iter().map(|&r| d.raw(st.cell(&d, r, 0).unwrap()).to_string()).collect();
+        let ids: Vec<String> = st
+            .order
+            .iter()
+            .map(|&r| d.raw(st.cell(&d, r, 0).unwrap()).to_string())
+            .collect();
         assert_eq!(ids, ["1", "2", "10"]);
         st.toggle_sort(&d, 0);
-        let ids: Vec<String> = st.order.iter().map(|&r| d.raw(st.cell(&d, r, 0).unwrap()).to_string()).collect();
+        let ids: Vec<String> = st
+            .order
+            .iter()
+            .map(|&r| d.raw(st.cell(&d, r, 0).unwrap()).to_string())
+            .collect();
         assert_eq!(ids, ["10", "2", "1"]);
         // ô trống ở cuối, chữ không phân biệt hoa thường
         st.sort_by(&d, 3, true);
-        assert_eq!(st.cell(&d, st.order[0], 3).map(|c| d.str_value(c).into_owned()), Some("Huế".into()));
+        assert_eq!(
+            st.cell(&d, st.order[0], 3)
+                .map(|c| d.str_value(c).into_owned()),
+            Some("Huế".into())
+        );
         st.sort_by(&d, 1, true);
-        let names: Vec<String> = st.order.iter().map(|&r| d.str_value(st.cell(&d, r, 1).unwrap()).into_owned()).collect();
+        let names: Vec<String> = st
+            .order
+            .iter()
+            .map(|&r| d.str_value(st.cell(&d, r, 1).unwrap()).into_owned())
+            .collect();
         assert_eq!(names, ["an", "Bình, \"B\"", "Lan"]);
         st.toggle_sort(&d, 0);
         st.toggle_sort(&d, 0);

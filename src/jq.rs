@@ -135,11 +135,19 @@ fn lex(s: &str) -> R<Vec<T>> {
         }
         if ch.is_ascii_digit() {
             let st = i;
-            while i < c.len() && (c[i].is_ascii_digit() || c[i] == '.' || c[i] == 'e' || c[i] == 'E' || ((c[i] == '-' || c[i] == '+') && matches!(c[i - 1], 'e' | 'E'))) {
+            while i < c.len()
+                && (c[i].is_ascii_digit()
+                    || c[i] == '.'
+                    || c[i] == 'e'
+                    || c[i] == 'E'
+                    || ((c[i] == '-' || c[i] == '+') && matches!(c[i - 1], 'e' | 'E')))
+            {
                 i += 1;
             }
             let t: String = c[st..i].iter().collect();
-            out.push(T::Num(t.parse().map_err(|_| JqError(tr!("jq.number", t = t)))?));
+            out.push(T::Num(
+                t.parse().map_err(|_| JqError(tr!("jq.number", t = t)))?,
+            ));
             continue;
         }
         if ch == '$' {
@@ -166,7 +174,10 @@ fn lex(s: &str) -> R<Vec<T>> {
             i += 2;
             continue;
         }
-        let sym1 = ["|", ",", "(", ")", "[", "]", "{", "}", ":", ";", "<", ">", "+", "-", "*", "/", "%", "?"];
+        let sym1 = [
+            "|", ",", "(", ")", "[", "]", "{", "}", ":", ";", "<", ">", "+", "-", "*", "/", "%",
+            "?",
+        ];
         match sym1.iter().find(|s| s.starts_with(ch)) {
             Some(s) => {
                 out.push(T::Sym(s));
@@ -210,10 +221,18 @@ impl P {
         }
     }
     fn expect(&mut self, s: &str) -> R<()> {
-        if self.eat(s) { Ok(()) } else { err(tr!("jq.expected", s = s)) }
+        if self.eat(s) {
+            Ok(())
+        } else {
+            err(tr!("jq.expected", s = s))
+        }
     }
     fn expect_kw(&mut self, k: &str) -> R<()> {
-        if self.eat_kw(k) { Ok(()) } else { err(tr!("jq.expected", s = k)) }
+        if self.eat_kw(k) {
+            Ok(())
+        } else {
+            err(tr!("jq.expected", s = k))
+        }
     }
 
     fn pipe(&mut self) -> R<E> {
@@ -329,7 +348,9 @@ impl P {
                     let opt = self.eat("?");
                     e = E::Field(Box::new(e), f, opt);
                 }
-                Some(T::Dot) if matches!(self.t.get(self.i + 1), Some(T::Str(_)) | Some(T::Sym("["))) => {
+                Some(T::Dot)
+                    if matches!(self.t.get(self.i + 1), Some(T::Str(_)) | Some(T::Sym("["))) =>
+                {
                     self.i += 1;
                     if let Some(T::Str(s)) = self.peek().cloned() {
                         self.i += 1;
@@ -364,7 +385,11 @@ impl P {
         }
         let a = self.pipe()?;
         if self.eat(":") {
-            let b = if self.is("]") { None } else { Some(Box::new(self.pipe()?)) };
+            let b = if self.is("]") {
+                None
+            } else {
+                Some(Box::new(self.pipe()?))
+            };
             self.expect("]")?;
             let opt = self.eat("?");
             return Ok(E::Slice(Box::new(e), Some(Box::new(a)), b, opt));
@@ -444,7 +469,11 @@ impl P {
                             }
                             _ => return err(tr!("jq.key")),
                         };
-                        let val = if self.eat(":") { Some(self.alt_no_comma()?) } else { None };
+                        let val = if self.eat(":") {
+                            Some(self.alt_no_comma()?)
+                        } else {
+                            None
+                        };
                         fields.push((key, val));
                         if self.eat(",") {
                             continue;
@@ -515,7 +544,9 @@ fn num(n: f64) -> Value {
     if n.fract() == 0.0 && n.abs() < 9.0e15 {
         Value::Number((n as i64).into())
     } else {
-        Number::from_f64(n).map(Value::Number).unwrap_or(Value::Null)
+        Number::from_f64(n)
+            .map(Value::Number)
+            .unwrap_or(Value::Null)
     }
 }
 
@@ -553,7 +584,10 @@ fn order(a: &Value, b: &Value) -> std::cmp::Ordering {
         }
     }
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64().partial_cmp(&y.as_f64()).unwrap_or(Ordering::Equal),
+        (Value::Number(x), Value::Number(y)) => x
+            .as_f64()
+            .partial_cmp(&y.as_f64())
+            .unwrap_or(Ordering::Equal),
         (Value::String(x), Value::String(y)) => x.cmp(y),
         (Value::Array(x), Value::Array(y)) => {
             for (p, q) in x.iter().zip(y) {
@@ -592,11 +626,19 @@ const MAX_STEPS: usize = 50_000_000;
 
 impl Ctx {
     fn var(&self, n: &str) -> R<Value> {
-        self.vars.iter().rev().find(|(k, _)| k == n).map(|(_, v)| v.clone()).ok_or_else(|| JqError(tr!("jq.var", v = n)))
+        self.vars
+            .iter()
+            .rev()
+            .find(|(k, _)| k == n)
+            .map(|(_, v)| v.clone())
+            .ok_or_else(|| JqError(tr!("jq.var", v = n)))
     }
 
     fn one(&mut self, e: &E, v: &Value) -> R<Value> {
-        self.eval(e, v)?.into_iter().next().ok_or_else(|| JqError(tr!("jq.empty")))
+        self.eval(e, v)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| JqError(tr!("jq.empty")))
     }
 
     fn eval(&mut self, e: &E, v: &Value) -> R<Vec<Value>> {
@@ -642,13 +684,24 @@ impl Ctx {
                             (Value::Array(a), Value::Number(n)) => {
                                 let n = n.as_f64().unwrap_or(0.0) as i64;
                                 let n = if n < 0 { a.len() as i64 + n } else { n };
-                                out.push(a.get(n as usize).cloned().filter(|_| n >= 0).unwrap_or(Value::Null));
+                                out.push(
+                                    a.get(n as usize)
+                                        .cloned()
+                                        .filter(|_| n >= 0)
+                                        .unwrap_or(Value::Null),
+                                );
                             }
-                            (Value::Object(o), Value::String(k)) => out.push(o.get(k).cloned().unwrap_or(Value::Null)),
+                            (Value::Object(o), Value::String(k)) => {
+                                out.push(o.get(k).cloned().unwrap_or(Value::Null))
+                            }
                             (Value::Null, _) => out.push(Value::Null),
                             _ => {
                                 if !opt {
-                                    return err(tr!("jq.index", t = type_name(&b), k = i.to_string()));
+                                    return err(tr!(
+                                        "jq.index",
+                                        t = type_name(&b),
+                                        k = i.to_string()
+                                    ));
                                 }
                             }
                         }
@@ -685,7 +738,9 @@ impl Ctx {
                     let t = t.max(s);
                     out.push(match x {
                         Value::Array(a) => Value::Array(a[s as usize..t as usize].to_vec()),
-                        Value::String(st) => Value::String(st.chars().skip(s as usize).take((t - s) as usize).collect()),
+                        Value::String(st) => Value::String(
+                            st.chars().skip(s as usize).take((t - s) as usize).collect(),
+                        ),
                         _ => Value::Null,
                     });
                 }
@@ -750,7 +805,12 @@ impl Ctx {
                 out
             }
             E::Alt(a, b) => {
-                let l: Vec<Value> = self.eval(a, v).unwrap_or_default().into_iter().filter(truthy).collect();
+                let l: Vec<Value> = self
+                    .eval(a, v)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(truthy)
+                    .collect();
                 if l.is_empty() { self.eval(b, v)? } else { l }
             }
             E::Or(a, b) => {
@@ -827,7 +887,9 @@ impl Ctx {
 
     fn call(&mut self, name: &str, args: &[E], v: &Value) -> R<Vec<Value>> {
         let s = |x: &Value| x.as_str().map(|s| s.to_string());
-        let need_str = |x: &Value| -> R<String> { s(x).ok_or_else(|| JqError(tr!("jq.need", f = name, t = "string"))) };
+        let need_str = |x: &Value| -> R<String> {
+            s(x).ok_or_else(|| JqError(tr!("jq.need", f = name, t = "string")))
+        };
         Ok(match (name, args.len()) {
             ("empty", 0) => vec![],
             ("not", 0) => vec![Value::Bool(!truthy(v))],
@@ -894,22 +956,38 @@ impl Ctx {
                 let k = self.one(&args[0], v)?;
                 vec![Value::Bool(match (v, &k) {
                     (Value::Object(o), Value::String(k)) => o.contains_key(k),
-                    (Value::Array(a), Value::Number(n)) => (n.as_f64().unwrap_or(-1.0) as usize) < a.len(),
+                    (Value::Array(a), Value::Number(n)) => {
+                        (n.as_f64().unwrap_or(-1.0) as usize) < a.len()
+                    }
                     _ => return err(tr!("jq.need", f = name, t = "object")),
                 })]
             }
-            ("sort", 0) | ("sort_by", 1) | ("group_by", 1) | ("unique", 0) | ("unique_by", 1) | ("min", 0) | ("max", 0) | ("min_by", 1) | ("max_by", 1) => {
+            ("sort", 0)
+            | ("sort_by", 1)
+            | ("group_by", 1)
+            | ("unique", 0)
+            | ("unique_by", 1)
+            | ("min", 0)
+            | ("max", 0)
+            | ("min_by", 1)
+            | ("max_by", 1) => {
                 let Value::Array(a) = v else {
                     return err(tr!("jq.need", f = name, t = "array"));
                 };
                 let mut keyed = vec![];
                 for x in a {
-                    let k = if args.is_empty() { x.clone() } else { Value::Array(self.eval(&args[0], x)?) };
+                    let k = if args.is_empty() {
+                        x.clone()
+                    } else {
+                        Value::Array(self.eval(&args[0], x)?)
+                    };
                     keyed.push((k, x.clone()));
                 }
                 keyed.sort_by(|p, q| order(&p.0, &q.0));
                 match name {
-                    "sort" | "sort_by" => vec![Value::Array(keyed.into_iter().map(|p| p.1).collect())],
+                    "sort" | "sort_by" => {
+                        vec![Value::Array(keyed.into_iter().map(|p| p.1).collect())]
+                    }
                     "group_by" => {
                         let mut groups: Vec<Value> = vec![];
                         let mut last: Option<Value> = None;
@@ -937,14 +1015,29 @@ impl Ctx {
                 let items = self.eval(&E::Iter(Box::new(E::Identity), false), v)?;
                 let mut acc = Value::Null;
                 for x in items {
-                    acc = if acc.is_null() { x } else { arith('+', acc, x)? };
+                    acc = if acc.is_null() {
+                        x
+                    } else {
+                        arith('+', acc, x)?
+                    };
                 }
                 vec![acc]
             }
-            ("first", 0) => vec![self.one(&E::Index(Box::new(E::Identity), Box::new(E::Lit(num(0.0))), false), v)?],
-            ("last", 0) => vec![self.one(&E::Index(Box::new(E::Identity), Box::new(E::Lit(num(-1.0))), false), v)?],
+            ("first", 0) => vec![self.one(
+                &E::Index(Box::new(E::Identity), Box::new(E::Lit(num(0.0))), false),
+                v,
+            )?],
+            ("last", 0) => vec![self.one(
+                &E::Index(Box::new(E::Identity), Box::new(E::Lit(num(-1.0))), false),
+                v,
+            )?],
             ("first", 1) => self.eval(&args[0], v)?.into_iter().take(1).collect(),
-            ("last", 1) => self.eval(&args[0], v)?.into_iter().last().into_iter().collect(),
+            ("last", 1) => self
+                .eval(&args[0], v)?
+                .into_iter()
+                .last()
+                .into_iter()
+                .collect(),
             ("limit", 2) => {
                 let n = f(&self.one(&args[0], v)?).unwrap_or(0.0) as usize;
                 self.eval(&args[1], v)?.into_iter().take(n).collect()
@@ -974,12 +1067,23 @@ impl Ctx {
                 };
                 let mut m = Map::new();
                 for e in a {
-                    let k = e.get("key").or_else(|| e.get("k")).or_else(|| e.get("name")).cloned().unwrap_or(Value::Null);
+                    let k = e
+                        .get("key")
+                        .or_else(|| e.get("k"))
+                        .or_else(|| e.get("name"))
+                        .cloned()
+                        .unwrap_or(Value::Null);
                     let k = match k {
                         Value::String(st) => st,
                         other => other.to_string(),
                     };
-                    m.insert(k, e.get("value").or_else(|| e.get("v")).cloned().unwrap_or(Value::Null));
+                    m.insert(
+                        k,
+                        e.get("value")
+                            .or_else(|| e.get("v"))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    );
                 }
                 vec![Value::Object(m)]
             }
@@ -993,43 +1097,68 @@ impl Ctx {
                 o => o.to_string(),
             })],
             ("tojson", 0) => vec![Value::String(v.to_string())],
-            ("fromjson", 0) => vec![serde_json::from_str(&need_str(v)?).map_err(|e| JqError(e.to_string()))?],
+            ("fromjson", 0) => {
+                vec![serde_json::from_str(&need_str(v)?).map_err(|e| JqError(e.to_string()))?]
+            }
             ("tonumber", 0) => vec![match v {
                 Value::Number(_) => v.clone(),
-                Value::String(st) => num(st.trim().parse().map_err(|_| JqError(tr!("jq.number", t = st)))?),
+                Value::String(st) => num(st
+                    .trim()
+                    .parse()
+                    .map_err(|_| JqError(tr!("jq.number", t = st)))?),
                 _ => return err(tr!("jq.need", f = name, t = "string")),
             }],
             ("ascii_downcase", 0) => vec![Value::String(need_str(v)?.to_lowercase())],
             ("ascii_upcase", 0) => vec![Value::String(need_str(v)?.to_uppercase())],
             ("test", 1) | ("test", 2) => {
                 let re = need_str(&self.one(&args[0], v)?)?;
-                let flags = if args.len() == 2 { s(&self.one(&args[1], v)?).unwrap_or_default() } else { String::new() };
-                let r = regex::RegexBuilder::new(&re).case_insensitive(flags.contains('i')).build().map_err(|e| JqError(e.to_string()))?;
+                let flags = if args.len() == 2 {
+                    s(&self.one(&args[1], v)?).unwrap_or_default()
+                } else {
+                    String::new()
+                };
+                let r = regex::RegexBuilder::new(&re)
+                    .case_insensitive(flags.contains('i'))
+                    .build()
+                    .map_err(|e| JqError(e.to_string()))?;
                 vec![Value::Bool(r.is_match(&need_str(v)?))]
             }
             ("contains", 1) => {
                 let x = self.one(&args[0], v)?;
                 vec![Value::Bool(contains(v, &x))]
             }
-            ("startswith", 1) => vec![Value::Bool(need_str(v)?.starts_with(&need_str(&self.one(&args[0], v)?)?))],
-            ("endswith", 1) => vec![Value::Bool(need_str(v)?.ends_with(&need_str(&self.one(&args[0], v)?)?))],
+            ("startswith", 1) => vec![Value::Bool(
+                need_str(v)?.starts_with(&need_str(&self.one(&args[0], v)?)?),
+            )],
+            ("endswith", 1) => vec![Value::Bool(
+                need_str(v)?.ends_with(&need_str(&self.one(&args[0], v)?)?),
+            )],
             ("ltrimstr", 1) => {
                 let p = self.one(&args[0], v)?;
                 vec![match (v, p) {
-                    (Value::String(st), Value::String(p)) => Value::String(st.strip_prefix(&p).unwrap_or(st).to_string()),
+                    (Value::String(st), Value::String(p)) => {
+                        Value::String(st.strip_prefix(&p).unwrap_or(st).to_string())
+                    }
                     _ => v.clone(),
                 }]
             }
             ("rtrimstr", 1) => {
                 let p = self.one(&args[0], v)?;
                 vec![match (v, p) {
-                    (Value::String(st), Value::String(p)) => Value::String(st.strip_suffix(&p).unwrap_or(st).to_string()),
+                    (Value::String(st), Value::String(p)) => {
+                        Value::String(st.strip_suffix(&p).unwrap_or(st).to_string())
+                    }
                     _ => v.clone(),
                 }]
             }
             ("split", 1) => {
                 let sep = need_str(&self.one(&args[0], v)?)?;
-                vec![Value::Array(need_str(v)?.split(&sep).map(|x| Value::String(x.into())).collect())]
+                vec![Value::Array(
+                    need_str(v)?
+                        .split(&sep)
+                        .map(|x| Value::String(x.into()))
+                        .collect(),
+                )]
             }
             ("join", 1) => {
                 let sep = need_str(&self.one(&args[0], v)?)?;
@@ -1050,7 +1179,10 @@ impl Ctx {
                 let (a, b) = if args.len() == 1 {
                     (0.0, f(&self.one(&args[0], v)?).unwrap_or(0.0))
                 } else {
-                    (f(&self.one(&args[0], v)?).unwrap_or(0.0), f(&self.one(&args[1], v)?).unwrap_or(0.0))
+                    (
+                        f(&self.one(&args[0], v)?).unwrap_or(0.0),
+                        f(&self.one(&args[1], v)?).unwrap_or(0.0),
+                    )
                 };
                 if b - a > 10_000_000.0 {
                     return err(tr!("jq.too_long"));
@@ -1064,7 +1196,11 @@ impl Ctx {
                 out
             }
             ("flatten", 0) | ("flatten", 1) => {
-                let depth = if args.is_empty() { 1e9 } else { f(&self.one(&args[0], v)?).unwrap_or(1.0) };
+                let depth = if args.is_empty() {
+                    1e9
+                } else {
+                    f(&self.one(&args[0], v)?).unwrap_or(1.0)
+                };
                 fn flat(a: &[Value], d: f64, out: &mut Vec<Value>) {
                     for x in a {
                         match x {
@@ -1084,7 +1220,11 @@ impl Ctx {
                 let Value::Array(a) = v else {
                     return err(tr!("jq.need", f = name, t = "array"));
                 };
-                vec![Value::Bool(if name == "any" { a.iter().any(truthy) } else { a.iter().all(truthy) })]
+                vec![Value::Bool(if name == "any" {
+                    a.iter().any(truthy)
+                } else {
+                    a.iter().all(truthy)
+                })]
             }
             ("any", 1) | ("all", 1) => {
                 let items = self.eval(&E::Iter(Box::new(E::Identity), false), v)?;
@@ -1150,8 +1290,13 @@ impl Ctx {
                 let mut cur = v.clone();
                 for k in p {
                     cur = match (&cur, &k) {
-                        (Value::Object(o), Value::String(k)) => o.get(k).cloned().unwrap_or(Value::Null),
-                        (Value::Array(a), Value::Number(n)) => a.get(n.as_f64().unwrap_or(0.0) as usize).cloned().unwrap_or(Value::Null),
+                        (Value::Object(o), Value::String(k)) => {
+                            o.get(k).cloned().unwrap_or(Value::Null)
+                        }
+                        (Value::Array(a), Value::Number(n)) => a
+                            .get(n.as_f64().unwrap_or(0.0) as usize)
+                            .cloned()
+                            .unwrap_or(Value::Null),
                         _ => Value::Null,
                     };
                 }
@@ -1167,10 +1312,12 @@ impl Ctx {
                 delete(&mut out, &path);
                 vec![out]
             }
-            ("error", _) => return err(match args.first() {
-                Some(e) => s(&self.one(e, v)?).unwrap_or_default(),
-                None => v.to_string(),
-            }),
+            ("error", _) => {
+                return err(match args.first() {
+                    Some(e) => s(&self.one(e, v)?).unwrap_or_default(),
+                    None => v.to_string(),
+                });
+            }
             _ => return err(tr!("jq.func", f = format!("{name}/{}", args.len()))),
         })
     }
@@ -1179,15 +1326,19 @@ impl Ctx {
 fn simple_path(e: &E, out: &mut Vec<Value>) -> bool {
     match e {
         E::Identity => true,
-        E::Field(b, k, _) => simple_path(b, out) && {
-            out.push(Value::String(k.clone()));
-            true
-        },
-        E::Index(b, i, _) => match &**i {
-            E::Lit(x) => simple_path(b, out) && {
-                out.push(x.clone());
+        E::Field(b, k, _) => {
+            simple_path(b, out) && {
+                out.push(Value::String(k.clone()));
                 true
-            },
+            }
+        }
+        E::Index(b, i, _) => match &**i {
+            E::Lit(x) => {
+                simple_path(b, out) && {
+                    out.push(x.clone());
+                    true
+                }
+            }
             _ => false,
         },
         _ => false,
@@ -1206,10 +1357,12 @@ fn delete(v: &mut Value, path: &[Value]) {
                 Some(x) => x,
                 None => return,
             },
-            (Value::Array(a), Value::Number(n)) => match a.get_mut(n.as_f64().unwrap_or(0.0) as usize) {
-                Some(x) => x,
-                None => return,
-            },
+            (Value::Array(a), Value::Number(n)) => {
+                match a.get_mut(n.as_f64().unwrap_or(0.0) as usize) {
+                    Some(x) => x,
+                    None => return,
+                }
+            }
             _ => return,
         };
     }
@@ -1232,7 +1385,9 @@ fn contains(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::String(x), Value::String(y)) => x.contains(y.as_str()),
         (Value::Array(x), Value::Array(y)) => y.iter().all(|q| x.iter().any(|p| contains(p, q))),
-        (Value::Object(x), Value::Object(y)) => y.iter().all(|(k, q)| x.get(k).is_some_and(|p| contains(p, q))),
+        (Value::Object(x), Value::Object(y)) => y
+            .iter()
+            .all(|(k, q)| x.get(k).is_some_and(|p| contains(p, q))),
         _ => a == b,
     }
 }
@@ -1241,7 +1396,9 @@ fn arith(op: char, x: Value, y: Value) -> R<Value> {
     Ok(match (op, x, y) {
         ('+', Value::Null, b) => b,
         ('+', a, Value::Null) => a,
-        ('+', Value::Number(a), Value::Number(b)) => num(a.as_f64().unwrap_or(0.0) + b.as_f64().unwrap_or(0.0)),
+        ('+', Value::Number(a), Value::Number(b)) => {
+            num(a.as_f64().unwrap_or(0.0) + b.as_f64().unwrap_or(0.0))
+        }
         ('+', Value::String(a), Value::String(b)) => Value::String(a + &b),
         ('+', Value::Array(mut a), Value::Array(b)) => {
             a.extend(b);
@@ -1251,9 +1408,15 @@ fn arith(op: char, x: Value, y: Value) -> R<Value> {
             a.extend(b);
             Value::Object(a)
         }
-        ('-', Value::Number(a), Value::Number(b)) => num(a.as_f64().unwrap_or(0.0) - b.as_f64().unwrap_or(0.0)),
-        ('-', Value::Array(a), Value::Array(b)) => Value::Array(a.into_iter().filter(|x| !b.contains(x)).collect()),
-        ('*', Value::Number(a), Value::Number(b)) => num(a.as_f64().unwrap_or(0.0) * b.as_f64().unwrap_or(0.0)),
+        ('-', Value::Number(a), Value::Number(b)) => {
+            num(a.as_f64().unwrap_or(0.0) - b.as_f64().unwrap_or(0.0))
+        }
+        ('-', Value::Array(a), Value::Array(b)) => {
+            Value::Array(a.into_iter().filter(|x| !b.contains(x)).collect())
+        }
+        ('*', Value::Number(a), Value::Number(b)) => {
+            num(a.as_f64().unwrap_or(0.0) * b.as_f64().unwrap_or(0.0))
+        }
         ('/', Value::Number(a), Value::Number(b)) => {
             let d = b.as_f64().unwrap_or(0.0);
             if d == 0.0 {
@@ -1261,7 +1424,9 @@ fn arith(op: char, x: Value, y: Value) -> R<Value> {
             }
             num(a.as_f64().unwrap_or(0.0) / d)
         }
-        ('/', Value::String(a), Value::String(b)) => Value::Array(a.split(&b).map(|x| Value::String(x.into())).collect()),
+        ('/', Value::String(a), Value::String(b)) => {
+            Value::Array(a.split(&b).map(|x| Value::String(x.into())).collect())
+        }
         ('%', Value::Number(a), Value::Number(b)) => {
             let d = b.as_f64().unwrap_or(0.0) as i64;
             if d == 0 {
@@ -1269,7 +1434,14 @@ fn arith(op: char, x: Value, y: Value) -> R<Value> {
             }
             num((a.as_f64().unwrap_or(0.0) as i64 % d) as f64)
         }
-        (op, a, b) => return err(tr!("jq.arith", op = op, a = type_name(&a), b = type_name(&b))),
+        (op, a, b) => {
+            return err(tr!(
+                "jq.arith",
+                op = op,
+                a = type_name(&a),
+                b = type_name(&b)
+            ));
+        }
     })
 }
 
@@ -1284,7 +1456,10 @@ pub fn run(q: &str, input: &Value) -> Result<Vec<Value>, JqError> {
     if p.i < p.t.len() {
         return err(tr!("jq.trailing"));
     }
-    let mut c = Ctx { vars: vec![("__root".into(), input.clone())], steps: 0 };
+    let mut c = Ctx {
+        vars: vec![("__root".into(), input.clone())],
+        steps: 0,
+    };
     c.eval(&e, input)
 }
 
@@ -1302,32 +1477,80 @@ mod tests {
         let v = json!({"users": [{"name": "Lan", "age": 30, "tags": ["a"]}, {"name": "Minh", "age": 17, "tags": []}]});
         assert_eq!(q(".users[0].name", v.clone()), [json!("Lan")]);
         assert_eq!(q(".users[-1].age", v.clone()), [json!(17)]);
-        assert_eq!(q(".users[] | .name", v.clone()), [json!("Lan"), json!("Minh")]);
-        assert_eq!(q("[.users[] | select(.age >= 18) | .name]", v.clone()), [json!(["Lan"])]);
-        assert_eq!(q(".users | map({name, adult: (.age > 18)})", v.clone()), [json!([{"name": "Lan", "adult": true}, {"name": "Minh", "adult": false}])]);
+        assert_eq!(
+            q(".users[] | .name", v.clone()),
+            [json!("Lan"), json!("Minh")]
+        );
+        assert_eq!(
+            q("[.users[] | select(.age >= 18) | .name]", v.clone()),
+            [json!(["Lan"])]
+        );
+        assert_eq!(
+            q(".users | map({name, adult: (.age > 18)})", v.clone()),
+            [json!([{"name": "Lan", "adult": true}, {"name": "Minh", "adult": false}])]
+        );
         assert_eq!(q(".users | length", v.clone()), [json!(2)]);
         assert_eq!(q(".users | map(.age) | add", v.clone()), [json!(47)]);
-        assert_eq!(q(".users | sort_by(.age) | .[0].name", v.clone()), [json!("Minh")]);
+        assert_eq!(
+            q(".users | sort_by(.age) | .[0].name", v.clone()),
+            [json!("Minh")]
+        );
         assert_eq!(q(".missing // \"none\"", v.clone()), [json!("none")]);
-        assert_eq!(q(".users[0] | keys", v.clone()), [json!(["age", "name", "tags"])]);
-        assert_eq!(q(".users[] | .name as $n | .age | {($n): .}", v.clone()), [json!({"Lan": 30}), json!({"Minh": 17})]);
-        assert_eq!(q("[.users[] | if .age > 18 then \"A\" elif .age > 10 then \"B\" else \"C\" end]", v.clone()), [json!(["A", "B"])]);
-        assert!(run("[..|numbers]", &json!(1)).is_err(), "unknown function is an error");
+        assert_eq!(
+            q(".users[0] | keys", v.clone()),
+            [json!(["age", "name", "tags"])]
+        );
+        assert_eq!(
+            q(".users[] | .name as $n | .age | {($n): .}", v.clone()),
+            [json!({"Lan": 30}), json!({"Minh": 17})]
+        );
+        assert_eq!(
+            q(
+                "[.users[] | if .age > 18 then \"A\" elif .age > 10 then \"B\" else \"C\" end]",
+                v.clone()
+            ),
+            [json!(["A", "B"])]
+        );
+        assert!(
+            run("[..|numbers]", &json!(1)).is_err(),
+            "unknown function is an error"
+        );
     }
 
     #[test]
     fn builtins() {
-        assert_eq!(q("to_entries | map(.key)", json!({"b": 1, "a": 2})), [json!(["b", "a"])]);
-        assert_eq!(q("with_entries(select(.value > 1))", json!({"a": 5, "b": 1})), [json!({"a": 5})]);
+        assert_eq!(
+            q("to_entries | map(.key)", json!({"b": 1, "a": 2})),
+            [json!(["b", "a"])]
+        );
+        assert_eq!(
+            q("with_entries(select(.value > 1))", json!({"a": 5, "b": 1})),
+            [json!({"a": 5})]
+        );
         assert_eq!(q("[range(3)]", json!(null)), [json!([0, 1, 2])]);
-        assert_eq!(q("group_by(.k) | map(length)", json!([{"k": 1}, {"k": 2}, {"k": 1}])), [json!([2, 1])]);
-        assert_eq!(q("split(\",\") | join(\"-\")", json!("a,b,c")), [json!("a-b-c")]);
+        assert_eq!(
+            q(
+                "group_by(.k) | map(length)",
+                json!([{"k": 1}, {"k": 2}, {"k": 1}])
+            ),
+            [json!([2, 1])]
+        );
+        assert_eq!(
+            q("split(\",\") | join(\"-\")", json!("a,b,c")),
+            [json!("a-b-c")]
+        );
         assert_eq!(q("test(\"^l\"; \"i\")", json!("Lan")), [json!(true)]);
-        assert_eq!(q("del(.a.b)", json!({"a": {"b": 1, "c": 2}})), [json!({"a": {"c": 2}})]);
+        assert_eq!(
+            q("del(.a.b)", json!({"a": {"b": 1, "c": 2}})),
+            [json!({"a": {"c": 2}})]
+        );
         assert_eq!(q(".[2:4]", json!([0, 1, 2, 3, 4])), [json!([2, 3])]);
         assert_eq!(q("unique", json!([3, 1, 3])), [json!([1, 3])]);
         assert_eq!(q("[paths] | length", json!({"a": [1, 2]})), [json!(3)]);
-        assert_eq!(q("contains({a: [1]})", json!({"a": [1, 2], "b": 0})), [json!(true)]);
+        assert_eq!(
+            q("contains({a: [1]})", json!({"a": [1, 2], "b": 0})),
+            [json!(true)]
+        );
     }
 
     #[test]

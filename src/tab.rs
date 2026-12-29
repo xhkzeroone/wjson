@@ -219,15 +219,20 @@ impl DocTab {
         let (tx, rx) = channel();
         let p = path.to_path_buf();
         std::thread::spawn(move || {
-            let r = crate::doc::read_text(&p).map_err(|e| e.to_string()).map(|t| {
-                let mut d = Document::new(t, Some(p.clone()));
-                d.disk_mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
-                d
-            });
+            let r = crate::doc::read_text(&p)
+                .map_err(|e| e.to_string())
+                .map(|t| {
+                    let mut d = Document::new(t, Some(p.clone()));
+                    d.disk_mtime = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
+                    d
+                });
             let _ = tx.send(r);
         });
         let mut t = DocTab::new(Document::new(String::new(), Some(path.to_path_buf())), s, 0);
-        t.reading = Some(Reading { path: path.to_path_buf(), rx });
+        t.reading = Some(Reading {
+            path: path.to_path_buf(),
+            rx,
+        });
         t
     }
 
@@ -244,7 +249,10 @@ impl DocTab {
 
     /// Tab mới tinh: chưa có chữ, chưa sửa, chưa có tệp.
     pub fn is_pristine(&self) -> bool {
-        self.doc.path.is_none() && self.doc.text.is_empty() && !self.doc.can_undo() && self.reading.is_none()
+        self.doc.path.is_none()
+            && self.doc.text.is_empty()
+            && !self.doc.can_undo()
+            && self.reading.is_none()
     }
 
     pub fn fresh(&self) -> Option<&Doc> {
@@ -258,7 +266,9 @@ impl DocTab {
 
     /// Cây đúng với văn bản (cho sửa trên cây).
     pub fn tree_is_fresh(&self) -> bool {
-        self.shown.as_ref().is_some_and(|p| p.generation == self.doc.generation)
+        self.shown
+            .as_ref()
+            .is_some_and(|p| p.generation == self.doc.generation)
     }
 
     /// Thụt lề cho chỗ thêm mới: theo tệp, không thì theo tab.
@@ -311,14 +321,15 @@ impl DocTab {
             }
         }
         if let Some((g, rx)) = &self.format_job
-            && let Ok(text) = rx.try_recv() {
-                let g = *g;
-                self.format_job = None;
-                if g == self.doc.generation && text != *self.doc.text {
-                    self.replace_text(text);
-                }
-                changed = true;
+            && let Ok(text) = rx.try_recv()
+        {
+            let g = *g;
+            self.format_job = None;
+            if g == self.doc.generation && text != *self.doc.text {
+                self.replace_text(text);
             }
+            changed = true;
+        }
         changed |= self.poll_find(ctx);
         changed |= self.poll_query();
         changed |= self.poll_schema(ctx);
@@ -343,13 +354,20 @@ impl DocTab {
                 if !d.is_empty() {
                     let mut i = d.node_at(off);
                     // chỗ thêm: con trỏ ở key, node_at có thể ra cha
-                    if let Some(c) = d.children(i).find(|&c| d.member_start(c) == off || d.node(c).start as usize == off) {
+                    if let Some(c) = d
+                        .children(i)
+                        .find(|&c| d.member_start(c) == off || d.node(c).start as usize == off)
+                    {
                         i = c;
                     }
                     self.tree.reveal(d, i);
                     self.tree.focus = true;
                     if let Some(p) = part {
-                        let p = if p == Part::Key && d.node(i).key == w11ui::json::NONE { Part::Value } else { p };
+                        let p = if p == Part::Key && d.node(i).key == w11ui::json::NONE {
+                            Part::Value
+                        } else {
+                            p
+                        };
                         if p == Part::Value && d.kind(i).is_container() {
                         } else {
                             let text = edit_text(d, i, p);
@@ -380,7 +398,8 @@ impl DocTab {
         }
         let before = (self.ed.cursor, self.ed.anchor);
         let after_off = select.map_or(splices[0].at, |s| s.0);
-        self.doc.edit(splices, before, (after_off, after_off), false);
+        self.doc
+            .edit(splices, before, (after_off, after_off), false);
         let n = self.doc.text.len();
         let c = after_off.min(n);
         self.ed.set_cursor(c, c);
@@ -421,7 +440,12 @@ impl DocTab {
 
     /// Định dạng đẹp / rút gọn. Lỗi cú pháp: `Err` với vị trí.
     pub fn reformat(&mut self, f: Format, ctx: &egui::Context) -> Result<(), ()> {
-        let Some(p) = self.doc.parsed.clone().filter(|p| p.generation == self.doc.generation) else {
+        let Some(p) = self
+            .doc
+            .parsed
+            .clone()
+            .filter(|p| p.generation == self.doc.generation)
+        else {
             return Err(());
         };
         if self.doc.text.len() < SMALL {
@@ -447,7 +471,13 @@ impl DocTab {
         if self.doc.text.len() > SMALL {
             return false;
         }
-        write::write(d, Format { indent: Some(self.indent), sort_keys: self.sort_keys }) == *self.doc.text
+        write::write(
+            d,
+            Format {
+                indent: Some(self.indent),
+                sort_keys: self.sort_keys,
+            },
+        ) == *self.doc.text
     }
 
     // -----------------------------------------------------------------------------------------
@@ -460,7 +490,10 @@ impl DocTab {
             return;
         }
         let g = self.doc.generation;
-        if f.done.as_ref().is_some_and(|(o, dg)| *o == f.opts && *dg == g) {
+        if f.done
+            .as_ref()
+            .is_some_and(|(o, dg)| *o == f.opts && *dg == g)
+        {
             return;
         }
         if f.job.is_some() {
@@ -506,8 +539,12 @@ impl DocTab {
     }
 
     fn poll_find(&mut self, _ctx: &egui::Context) -> bool {
-        let Some(rx) = &self.find.job else { return false };
-        let Ok((o, g, r)) = rx.try_recv() else { return false };
+        let Some(rx) = &self.find.job else {
+            return false;
+        };
+        let Ok((o, g, r)) = rx.try_recv() else {
+            return false;
+        };
         self.find.job = None;
         self.take_hits(o, g, r);
         true
@@ -529,7 +566,10 @@ impl DocTab {
                 f.nodes.clear();
             }
         }
-        let changed_query = f.done.as_ref().is_none_or(|(old, _)| old.query != o.query || old.regex != o.regex);
+        let changed_query = f
+            .done
+            .as_ref()
+            .is_none_or(|(old, _)| old.query != o.query || old.regex != o.regex);
         f.done = Some((o, g));
         if changed_query {
             f.current = 0;
@@ -537,30 +577,40 @@ impl DocTab {
         }
         f.current = f.current.min(f.hits.len().saturating_sub(1));
         // mở sẵn các nhánh có kết quả
-        if let Some(d) = self.shown.as_ref().filter(|p| p.generation == g).map(|p| &p.doc)
-            && f.hits.len() <= AUTO_OPEN {
-                for h in &f.hits {
-                    let anc: Vec<u32> = d.ancestors(h.node).collect();
-                    for a in anc {
-                        if !self.tree.is_open(a) {
-                            self.tree.set_open(a, true);
-                        }
+        if let Some(d) = self
+            .shown
+            .as_ref()
+            .filter(|p| p.generation == g)
+            .map(|p| &p.doc)
+            && f.hits.len() <= AUTO_OPEN
+        {
+            for h in &f.hits {
+                let anc: Vec<u32> = d.ancestors(h.node).collect();
+                for a in anc {
+                    if !self.tree.is_open(a) {
+                        self.tree.set_open(a, true);
                     }
                 }
             }
+        }
         self.ed_marks.0 = u64::MAX;
     }
 
     pub fn hit_count(&self) -> usize {
-        if self.find.text_hits.is_empty() { self.find.hits.len() } else { self.find.text_hits.len() }
+        if self.find.text_hits.is_empty() {
+            self.find.hits.len()
+        } else {
+            self.find.text_hits.len()
+        }
     }
 
     /// Khoảng chữ của một kết quả trên cây.
     pub fn hit_range(d: &Doc, h: search::Hit) -> Range<usize> {
         if h.on_key
-            && let Some(r) = d.key_span(h.node) {
-                return r;
-            }
+            && let Some(r) = d.key_span(h.node)
+        {
+            return r;
+        }
         let n = d.node(h.node);
         n.start as usize..n.end as usize
     }
@@ -621,7 +671,12 @@ impl DocTab {
             q.ran = None;
             return;
         }
-        let Some(p) = self.doc.parsed.clone().filter(|p| p.generation == self.doc.generation) else {
+        let Some(p) = self
+            .doc
+            .parsed
+            .clone()
+            .filter(|p| p.generation == self.doc.generation)
+        else {
             q.out = Some(Err(tr!("query.need_valid")));
             return;
         };
@@ -678,8 +733,12 @@ impl DocTab {
     }
 
     fn poll_query(&mut self) -> bool {
-        let Some(rx) = &self.query.job else { return false };
-        let Ok((_g, r)) = rx.try_recv() else { return false };
+        let Some(rx) = &self.query.job else {
+            return false;
+        };
+        let Ok((_g, r)) = rx.try_recv() else {
+            return false;
+        };
         self.query.job = None;
         self.query.out = Some(r);
         true
@@ -692,14 +751,15 @@ impl DocTab {
         let mut changed = false;
         let s = &mut self.schema;
         if let Some((src, rx)) = &s.loading
-            && let Ok((got, r)) = rx.try_recv() {
-                if got == *src {
-                    s.loaded = Some((got, r));
-                    s.checked = 0;
-                }
-                s.loading = None;
-                changed = true;
+            && let Ok((got, r)) = rx.try_recv()
+        {
+            if got == *src {
+                s.loaded = Some((got, r));
+                s.checked = 0;
             }
+            s.loading = None;
+            changed = true;
+        }
         let want = s.source().cloned();
         let Some(want) = want else {
             if !s.problems.is_empty() || !s.marks.is_empty() {
@@ -719,7 +779,10 @@ impl DocTab {
                         s.loaded = Some((want.clone(), r));
                         s.checked = 0;
                     }
-                    _ => s.loading = Some((want.clone(), schema::spawn_load(want.clone(), ctx.clone()))),
+                    _ => {
+                        s.loading =
+                            Some((want.clone(), schema::spawn_load(want.clone(), ctx.clone())))
+                    }
                 }
             }
             return changed;
@@ -754,7 +817,9 @@ impl DocTab {
         if s.checked == g {
             return changed;
         }
-        let Some(p) = self.doc.parsed.clone().filter(|p| p.generation == g) else { return changed };
+        let Some(p) = self.doc.parsed.clone().filter(|p| p.generation == g) else {
+            return changed;
+        };
         let Some((_, Ok(schema))) = &s.loaded else {
             s.checked = g;
             return changed;
@@ -776,7 +841,11 @@ impl DocTab {
 
     /// Dấu cho ô văn bản (lỗi cú pháp, lỗi schema, kết quả tìm), đã sắp xếp, không chồng.
     pub fn editor_marks(&mut self) -> &[editor::Mark] {
-        let key = self.doc.generation.wrapping_mul(1_000_003) ^ (self.find.current as u64) << 40 ^ self.find.hits.len() as u64 ^ (self.find.text_hits.len() as u64) << 20 ^ (self.schema.problems.len() as u64) << 50;
+        let key = self.doc.generation.wrapping_mul(1_000_003)
+            ^ (self.find.current as u64) << 40
+            ^ self.find.hits.len() as u64
+            ^ (self.find.text_hits.len() as u64) << 20
+            ^ (self.schema.problems.len() as u64) << 50;
         if self.ed_marks.0 == key {
             return &self.ed_marks.1;
         }
@@ -790,31 +859,64 @@ impl DocTab {
                 let p = text[..a].char_indices().next_back().map_or(0, |(i, _)| i);
                 b = a;
                 if p < a {
-                    v.push(editor::Mark { range: p..a, kind: MarkKind::Error, msg: Some(e.message().into()) });
+                    v.push(editor::Mark {
+                        range: p..a,
+                        kind: MarkKind::Error,
+                        msg: Some(e.message().into()),
+                    });
                 }
             } else {
-                v.push(editor::Mark { range: a..b, kind: MarkKind::Error, msg: Some(e.message().into()) });
+                v.push(editor::Mark {
+                    range: a..b,
+                    kind: MarkKind::Error,
+                    msg: Some(e.message().into()),
+                });
             }
             let _ = b;
         }
-        if let Some(d) = self.shown.as_ref().filter(|p| p.generation == self.doc.generation).map(|p| &p.doc) {
+        if let Some(d) = self
+            .shown
+            .as_ref()
+            .filter(|p| p.generation == self.doc.generation)
+            .map(|p| &p.doc)
+        {
             for p in self.schema.problems.iter().take(20_000) {
                 if p.node as usize >= d.len() {
                     continue;
                 }
                 let r = problem_range(d, p);
-                v.push(editor::Mark { range: r, kind: MarkKind::Warning, msg: Some(p.msg.clone().into()) });
+                v.push(editor::Mark {
+                    range: r,
+                    kind: MarkKind::Warning,
+                    msg: Some(p.msg.clone().into()),
+                });
             }
             let cur = self.find.current;
             for (k, h) in self.find.hits.iter().enumerate() {
-                let kind = if k == cur { MarkKind::Current } else { MarkKind::Hit };
-                v.push(editor::Mark { range: DocTab::hit_range(d, *h), kind, msg: None });
+                let kind = if k == cur {
+                    MarkKind::Current
+                } else {
+                    MarkKind::Hit
+                };
+                v.push(editor::Mark {
+                    range: DocTab::hit_range(d, *h),
+                    kind,
+                    msg: None,
+                });
             }
         }
         let cur = self.find.current;
         for (k, r) in self.find.text_hits.iter().enumerate() {
-            let kind = if k == cur { MarkKind::Current } else { MarkKind::Hit };
-            v.push(editor::Mark { range: r.clone(), kind, msg: None });
+            let kind = if k == cur {
+                MarkKind::Current
+            } else {
+                MarkKind::Hit
+            };
+            v.push(editor::Mark {
+                range: r.clone(),
+                kind,
+                msg: None,
+            });
         }
         self.ed_marks = (key, merge_marks(v));
         &self.ed_marks.1
@@ -837,9 +939,10 @@ pub fn edit_text(d: &Doc, i: u32, p: Part) -> String {
 pub fn problem_range(d: &Doc, p: &schema::Problem) -> Range<usize> {
     let n = d.node(p.node);
     if (p.on_key || n.kind.is_container())
-        && let Some(r) = d.key_span(p.node) {
-            return r;
-        }
+        && let Some(r) = d.key_span(p.node)
+    {
+        return r;
+    }
     if n.kind.is_container() {
         return n.start as usize..n.start as usize + 1;
     }
@@ -858,23 +961,29 @@ fn prio(k: MarkKind) -> u8 {
 /// Sắp xếp và cắt các dấu chồng nhau (dấu ưu tiên cao giữ nguyên).
 pub fn merge_marks(mut v: Vec<editor::Mark>) -> Vec<editor::Mark> {
     v.retain(|m| m.range.start < m.range.end);
-    v.sort_by(|a, b| a.range.start.cmp(&b.range.start).then(prio(b.kind).cmp(&prio(a.kind))));
+    v.sort_by(|a, b| {
+        a.range
+            .start
+            .cmp(&b.range.start)
+            .then(prio(b.kind).cmp(&prio(a.kind)))
+    });
     let mut out: Vec<editor::Mark> = Vec::with_capacity(v.len());
     for mut m in v {
         if let Some(last) = out.last_mut()
-            && m.range.start < last.range.end {
-                if prio(m.kind) > prio(last.kind) {
-                    last.range.end = m.range.start;
-                    if last.range.start >= last.range.end {
-                        out.pop();
-                    }
-                } else {
-                    m.range.start = last.range.end;
-                    if m.range.start >= m.range.end {
-                        continue;
-                    }
+            && m.range.start < last.range.end
+        {
+            if prio(m.kind) > prio(last.kind) {
+                last.range.end = m.range.start;
+                if last.range.start >= last.range.end {
+                    out.pop();
+                }
+            } else {
+                m.range.start = last.range.end;
+                if m.range.start >= m.range.end {
+                    continue;
                 }
             }
+        }
         out.push(m);
     }
     out
@@ -886,7 +995,10 @@ pub fn flavor(d: &Doc) -> &'static str {
     if d.lines {
         return "JSON Lines";
     }
-    let json5 = d.exts.iter().any(|(_, e)| !matches!(e, Ext::Comment | Ext::TrailingComma));
+    let json5 = d
+        .exts
+        .iter()
+        .any(|(_, e)| !matches!(e, Ext::Comment | Ext::TrailingComma));
     if json5 {
         "JSON5"
     } else if !d.exts.is_empty() || !d.comments.is_empty() {
@@ -914,21 +1026,44 @@ mod tests {
     use super::*;
 
     fn m(a: usize, b: usize, kind: MarkKind) -> editor::Mark {
-        editor::Mark { range: a..b, kind, msg: None }
+        editor::Mark {
+            range: a..b,
+            kind,
+            msg: None,
+        }
     }
 
     #[test]
     fn marks_do_not_overlap() {
-        let out = merge_marks(vec![m(0, 10, MarkKind::Warning), m(4, 6, MarkKind::Hit), m(5, 8, MarkKind::Current), m(20, 22, MarkKind::Error)]);
+        let out = merge_marks(vec![
+            m(0, 10, MarkKind::Warning),
+            m(4, 6, MarkKind::Hit),
+            m(5, 8, MarkKind::Current),
+            m(20, 22, MarkKind::Error),
+        ]);
         let r: Vec<_> = out.iter().map(|m| (m.range.clone(), m.kind)).collect();
-        assert_eq!(r, vec![(0..4, MarkKind::Warning), (4..5, MarkKind::Hit), (5..8, MarkKind::Current), (20..22, MarkKind::Error)]);
+        assert_eq!(
+            r,
+            vec![
+                (0..4, MarkKind::Warning),
+                (4..5, MarkKind::Hit),
+                (5..8, MarkKind::Current),
+                (20..22, MarkKind::Error)
+            ]
+        );
     }
 
     #[test]
     fn flavors() {
         assert_eq!(flavor(&Doc::parse_str("{\"a\": 1}").unwrap()), "JSON");
-        assert_eq!(flavor(&Doc::parse_str("{\"a\": 1, // x\n}").unwrap()), "JSONC");
+        assert_eq!(
+            flavor(&Doc::parse_str("{\"a\": 1, // x\n}").unwrap()),
+            "JSONC"
+        );
         assert_eq!(flavor(&Doc::parse_str("{a: 'x'}").unwrap()), "JSON5");
-        assert_eq!(flavor(&Doc::parse_str("{\"a\":1}\n{\"a\":2}\n").unwrap()), "JSON Lines");
+        assert_eq!(
+            flavor(&Doc::parse_str("{\"a\":1}\n{\"a\":2}\n").unwrap()),
+            "JSON Lines"
+        );
     }
 }

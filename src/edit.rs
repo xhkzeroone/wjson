@@ -8,7 +8,16 @@ use crate::doc::Splice;
 /// Văn bản người dùng gõ cho một giá trị: JSON hợp lệ thì giữ, không thì là chuỗi.
 pub fn literal(typed: &str) -> String {
     let t = typed.trim();
-    if !t.is_empty() && json::Doc::parse(t.to_string(), &json::Options { lines: json::Lines::Off, ..Default::default() }).is_ok() {
+    if !t.is_empty()
+        && json::Doc::parse(
+            t.to_string(),
+            &json::Options {
+                lines: json::Lines::Off,
+                ..Default::default()
+            },
+        )
+        .is_ok()
+    {
         t.to_string()
     } else {
         json::quote(typed)
@@ -46,7 +55,9 @@ fn reindent(v: &str, from: &str, to: &str) -> String {
     for (k, line) in v.split('\n').enumerate() {
         if k > 0 {
             out.push('\n');
-            let rest = line.strip_prefix(from).unwrap_or(line.trim_start_matches([' ', '\t']));
+            let rest = line
+                .strip_prefix(from)
+                .unwrap_or(line.trim_start_matches([' ', '\t']));
             if !rest.is_empty() || !line.is_empty() {
                 out.push_str(to);
             }
@@ -69,35 +80,76 @@ pub fn set_value(d: &Doc, i: u32, text: &str) -> Vec<Splice> {
     let n = d.node(i);
     let ind = line_indent(&d.text, d.member_start(i));
     let v = reindent(text, "", ind);
-    vec![Splice { at: n.start as usize, del: d.raw(i).to_string(), ins: v }]
+    vec![Splice {
+        at: n.start as usize,
+        del: d.raw(i).to_string(),
+        ins: v,
+    }]
 }
 
 pub fn rename_key(d: &Doc, i: u32, key: &str) -> Option<Vec<Splice>> {
     let r = d.key_span(i)?;
-    Some(vec![Splice { at: r.start, del: d.text[r].to_string(), ins: json::quote(key) }])
+    Some(vec![Splice {
+        at: r.start,
+        del: d.text[r].to_string(),
+        ins: json::quote(key),
+    }])
 }
 
 /// Thêm sau anh em `i`. `key` cho object (bỏ qua với mảng).
-pub fn insert_after(d: &Doc, i: u32, key: Option<&str>, value: &str, unit: &str) -> Option<(Vec<Splice>, usize)> {
+pub fn insert_after(
+    d: &Doc,
+    i: u32,
+    key: Option<&str>,
+    value: &str,
+    unit: &str,
+) -> Option<(Vec<Splice>, usize)> {
     let p = d.parent(i)?;
     let n = d.node(i);
     let at = n.end as usize;
-    let key = if d.kind(p) == Kind::Obj { key.or(Some("key")) } else { None };
+    let key = if d.kind(p) == Kind::Obj {
+        key.or(Some("key"))
+    } else {
+        None
+    };
     if d.lines && p == 0 {
         let m = member_text(None, value);
         let ins = format!("\n{m}");
-        return Some((vec![Splice { at, del: String::new(), ins }], at + 1));
+        return Some((
+            vec![Splice {
+                at,
+                del: String::new(),
+                ins,
+            }],
+            at + 1,
+        ));
     }
     let ins = match child_indent(d, p, unit) {
         None => format!(", {}", member_text(key, value)),
         Some(ind) => format!(",\n{ind}{}", member_text(key, &reindent(value, "", &ind))),
     };
-    let start = at + ins.find(|c: char| c == '"' || !(c == ',' || c.is_whitespace())).unwrap_or(0);
-    Some((vec![Splice { at, del: String::new(), ins }], start))
+    let start = at
+        + ins
+            .find(|c: char| c == '"' || !(c == ',' || c.is_whitespace()))
+            .unwrap_or(0);
+    Some((
+        vec![Splice {
+            at,
+            del: String::new(),
+            ins,
+        }],
+        start,
+    ))
 }
 
 /// Thêm vào cuối object / mảng `c`.
-pub fn append_child(d: &Doc, c: u32, key: Option<&str>, value: &str, unit: &str) -> Option<(Vec<Splice>, usize)> {
+pub fn append_child(
+    d: &Doc,
+    c: u32,
+    key: Option<&str>,
+    value: &str,
+    unit: &str,
+) -> Option<(Vec<Splice>, usize)> {
     let n = d.node(c);
     if !n.kind.is_container() {
         return None;
@@ -105,17 +157,31 @@ pub fn append_child(d: &Doc, c: u32, key: Option<&str>, value: &str, unit: &str)
     if let Some(last) = d.children(c).last() {
         return insert_after(d, last, key, value, unit);
     }
-    let key = if n.kind == Kind::Obj { key.or(Some("key")) } else { None };
+    let key = if n.kind == Kind::Obj {
+        key.or(Some("key"))
+    } else {
+        None
+    };
     let inner = n.start as usize + 1..n.end as usize - 1;
     let ins = match child_indent(d, c, unit) {
         None => member_text(key, value),
         Some(ind) => {
             let outer = line_indent(&d.text, n.start as usize);
-            format!("\n{ind}{}\n{outer}", member_text(key, &reindent(value, "", &ind)))
+            format!(
+                "\n{ind}{}\n{outer}",
+                member_text(key, &reindent(value, "", &ind))
+            )
         }
     };
     let start = inner.start + ins.len() - ins.trim_start().len();
-    Some((vec![Splice { at: inner.start, del: d.text[inner].to_string(), ins }], start))
+    Some((
+        vec![Splice {
+            at: inner.start,
+            del: d.text[inner].to_string(),
+            ins,
+        }],
+        start,
+    ))
 }
 
 /// Khoảng cần xoá để bỏ nút `i` (cả dấu phẩy và khoảng trắng đi kèm).
@@ -127,7 +193,10 @@ fn delete_range(d: &Doc, i: u32) -> Option<std::ops::Range<usize>> {
     if d.lines && p == 0 {
         let ls = d.line_starts[d.line_of(ms)] as usize;
         let le = d.line_of(n.end as usize);
-        let e = d.line_starts.get(le + 1).map_or(text.len(), |x| *x as usize);
+        let e = d
+            .line_starts
+            .get(le + 1)
+            .map_or(text.len(), |x| *x as usize);
         return Some(ls..e);
     }
     let kids: Vec<u32> = d.children(p).collect();
@@ -155,12 +224,22 @@ fn delete_range(d: &Doc, i: u32) -> Option<std::ops::Range<usize>> {
 
 pub fn delete(d: &Doc, i: u32) -> Option<Vec<Splice>> {
     let r = delete_range(d, i)?;
-    Some(vec![Splice { at: r.start, del: d.text[r].to_string(), ins: String::new() }])
+    Some(vec![Splice {
+        at: r.start,
+        del: d.text[r].to_string(),
+        ins: String::new(),
+    }])
 }
 
 /// Kéo `i` thả trước / sau / vào `t`. Trả các splice (áp theo thứ tự) và vị trí mới (byte) của
 /// phần tử đã dời.
-pub fn move_node(d: &Doc, i: u32, t: u32, place: w11ui::json::view::Place, unit: &str) -> Option<(Vec<Splice>, usize)> {
+pub fn move_node(
+    d: &Doc,
+    i: u32,
+    t: u32,
+    place: w11ui::json::view::Place,
+    unit: &str,
+) -> Option<(Vec<Splice>, usize)> {
     use w11ui::json::view::Place;
     if d.is_within(t, i) || d.parent(i).is_none() {
         return None;
@@ -179,7 +258,10 @@ pub fn move_node(d: &Doc, i: u32, t: u32, place: w11ui::json::view::Place, unit:
     let key = if dest_obj {
         let k = key.unwrap_or_else(|| "key".into());
         // key trùng trong object đích (trừ chính nó): thêm hậu tố
-        let taken = |k: &str| d.children(dest_parent).any(|c| c != i && d.key(c).as_deref() == Some(k));
+        let taken = |k: &str| {
+            d.children(dest_parent)
+                .any(|c| c != i && d.key(c).as_deref() == Some(k))
+        };
         let mut k2 = k.clone();
         let mut n = 2;
         while dest_parent != d.parent(i)? && taken(&k2) {
@@ -207,10 +289,20 @@ pub fn move_node(d: &Doc, i: u32, t: u32, place: w11ui::json::view::Place, unit:
                 } else {
                     match child_indent(d, dest_parent, unit) {
                         None => format!("{}, ", member_text(key.as_deref(), &value)),
-                        Some(ind) => format!("{},\n{ind}", member_text(key.as_deref(), &reindent(&value, "", &ind))),
+                        Some(ind) => format!(
+                            "{},\n{ind}",
+                            member_text(key.as_deref(), &reindent(&value, "", &ind))
+                        ),
                     }
                 };
-                (at, Splice { at, del: String::new(), ins })
+                (
+                    at,
+                    Splice {
+                        at,
+                        del: String::new(),
+                        ins,
+                    },
+                )
             } else {
                 let (s, _) = insert_after(d, a, key.as_deref(), &value, unit)?;
                 let s = s.into_iter().next()?;
@@ -219,7 +311,11 @@ pub fn move_node(d: &Doc, i: u32, t: u32, place: w11ui::json::view::Place, unit:
         }
     };
     let del = delete_range(d, i)?;
-    let del_s = Splice { at: del.start, del: d.text[del.clone()].to_string(), ins: String::new() };
+    let del_s = Splice {
+        at: del.start,
+        del: d.text[del.clone()].to_string(),
+        ins: String::new(),
+    };
     if ins_at >= del.end {
         let shift = del.len();
         let new_at = ins_at - shift;
@@ -229,7 +325,10 @@ pub fn move_node(d: &Doc, i: u32, t: u32, place: w11ui::json::view::Place, unit:
     } else if ins_at <= del.start {
         let lead = ins.ins.len() - ins.ins.trim_start_matches([',', ' ', '\n', '\t']).len();
         let ins_len = ins.ins.len();
-        let del_s = Splice { at: del.start + ins_len, ..del_s };
+        let del_s = Splice {
+            at: del.start + ins_len,
+            ..del_s
+        };
         Some((vec![ins, del_s], ins_at + lead))
     } else {
         // mép xoá có dấu phẩy chung với chỗ chèn: không dời
@@ -253,7 +352,10 @@ pub fn new_value_like(d: &Doc, container: u32) -> String {
 pub fn free_key(d: &Doc, c: u32) -> String {
     let mut k = "key".to_string();
     let mut n = 2;
-    while d.children(c).any(|x| d.key(x).as_deref() == Some(k.as_str())) {
+    while d
+        .children(c)
+        .any(|x| d.key(x).as_deref() == Some(k.as_str()))
+    {
         k = format!("key_{n}");
         n += 1;
     }
@@ -274,14 +376,21 @@ mod tests {
         t
     }
 
-    const PRETTY: &str = "{\n    \"a\": 1,\n    \"b\": [\n        true\n    ],\n    // c\n    \"c\": \"x\"\n}";
+    const PRETTY: &str =
+        "{\n    \"a\": 1,\n    \"b\": [\n        true\n    ],\n    // c\n    \"c\": \"x\"\n}";
 
     #[test]
     fn values_and_keys() {
         let d = Doc::parse_str(PRETTY).unwrap();
         let a = d.member(0, "a").unwrap();
-        assert_eq!(apply(PRETTY, set_value(&d, a, "{\"z\": 2}")), PRETTY.replace("\"a\": 1", "\"a\": {\"z\": 2}"));
-        assert_eq!(apply(PRETTY, rename_key(&d, a, "tên mới").unwrap()), PRETTY.replace("\"a\"", "\"tên mới\""));
+        assert_eq!(
+            apply(PRETTY, set_value(&d, a, "{\"z\": 2}")),
+            PRETTY.replace("\"a\": 1", "\"a\": {\"z\": 2}")
+        );
+        assert_eq!(
+            apply(PRETTY, rename_key(&d, a, "tên mới").unwrap()),
+            PRETTY.replace("\"a\"", "\"tên mới\"")
+        );
         assert_eq!(literal("12"), "12");
         assert_eq!(literal("Lan Anh"), "\"Lan Anh\"");
         assert_eq!(literal("\"x\""), "\"x\"");
@@ -294,7 +403,10 @@ mod tests {
         let a = d.member(0, "a").unwrap();
         let (s, _) = insert_after(&d, a, Some("n"), "null", "  ").unwrap();
         let out = apply(PRETTY, s);
-        assert!(out.contains("\"a\": 1,\n    \"n\": null,\n    \"b\""), "{out}");
+        assert!(
+            out.contains("\"a\": 1,\n    \"n\": null,\n    \"b\""),
+            "{out}"
+        );
         Doc::parse_str(&out).unwrap();
         let b = d.member(0, "b").unwrap();
         let (s, _) = append_child(&d, b, None, "false", "    ").unwrap();
@@ -313,8 +425,14 @@ mod tests {
     fn delete_handles_commas() {
         let d = Doc::parse_str(PRETTY).unwrap();
         for (k, want) in [
-            ("a", "{\n    \"b\": [\n        true\n    ],\n    // c\n    \"c\": \"x\"\n}"),
-            ("c", "{\n    \"a\": 1,\n    \"b\": [\n        true\n    ]\n}"),
+            (
+                "a",
+                "{\n    \"b\": [\n        true\n    ],\n    // c\n    \"c\": \"x\"\n}",
+            ),
+            (
+                "c",
+                "{\n    \"a\": 1,\n    \"b\": [\n        true\n    ]\n}",
+            ),
         ] {
             let out = apply(PRETTY, delete(&d, d.member(0, k).unwrap()).unwrap());
             assert_eq!(out, want);
@@ -327,7 +445,10 @@ mod tests {
         assert_eq!(apply(t, delete(&d, 1).unwrap()), "{}");
         let t = "{\"a\":1}\n{\"a\":2}\n{\"a\":3}\n";
         let d = Doc::parse_str(t).unwrap();
-        assert_eq!(apply(t, delete(&d, d.child(0, 1).unwrap()).unwrap()), "{\"a\":1}\n{\"a\":3}\n");
+        assert_eq!(
+            apply(t, delete(&d, d.child(0, 1).unwrap()).unwrap()),
+            "{\"a\":1}\n{\"a\":3}\n"
+        );
     }
 
     #[test]
@@ -341,13 +462,17 @@ mod tests {
         let (s, _) = move_node(&d, three, one, Place::Before, "  ").unwrap();
         assert_eq!(apply(t, s), "[\n  3,\n  1,\n  2\n]");
         // vào object khác, thụt lại
-        let t = "{\n  \"a\": {\n    \"x\": [\n      1\n    ]\n  },\n  \"b\": {\n    \"y\": 2\n  }\n}";
+        let t =
+            "{\n  \"a\": {\n    \"x\": [\n      1\n    ]\n  },\n  \"b\": {\n    \"y\": 2\n  }\n}";
         let d = Doc::parse_str(t).unwrap();
         let x = d.member(d.member(0, "a").unwrap(), "x").unwrap();
         let b = d.member(0, "b").unwrap();
         let (s, _) = move_node(&d, x, b, Place::Into, "  ").unwrap();
         let out = apply(t, s);
-        assert_eq!(out, "{\n  \"a\": {},\n  \"b\": {\n    \"y\": 2,\n    \"x\": [\n      1\n    ]\n  }\n}");
+        assert_eq!(
+            out,
+            "{\n  \"a\": {},\n  \"b\": {\n    \"y\": 2,\n    \"x\": [\n      1\n    ]\n  }\n}"
+        );
         // không thả vào chính nó
         assert!(move_node(&d, d.member(0, "a").unwrap(), x, Place::Before, "  ").is_none());
     }
