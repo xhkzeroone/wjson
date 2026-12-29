@@ -1,0 +1,304 @@
+app:
+  name: JSON
+  title: "%{name} - JSON"
+tab:
+  start: Bắt đầu
+  untitled: "Không tên %{n}"
+  compare: So sánh
+menu:
+  file: Tệp
+  edit: Sửa
+  view: Xem
+  tools: Công cụ
+  help: Trợ giúp
+  language: Ngôn ngữ
+act:
+  new_doc: Tài liệu mới
+  start_tab: Tab mới
+  new_window: Cửa sổ mới
+  open: Mở…
+  recent: Tệp gần đây
+  no_recent: Chưa có tệp nào
+  clear_recent: Xoá danh sách
+  paste_new: Dán thành tab mới
+  save: Lưu
+  save_as: Lưu thành…
+  export_csv: Xuất CSV…
+  reload: Đọc lại
+  open_folder: Hiện trong thư mục
+  copy_file_path: Chép đường dẫn tệp
+  close_tab: Đóng tab
+  close_window: Đóng cửa sổ
+  undo: Hoàn tác
+  redo: Làm lại
+  cut: Cắt
+  copy: Chép
+  paste: Dán
+  select_all: Chọn hết
+  find: Tìm
+  find_next: Tìm tiếp
+  find_prev: Tìm ngược lại
+  copy_path: Chép đường dẫn
+  copy_value: Chép giá trị
+  copy_block: Chép khối
+  edit_value: Sửa giá trị
+  rename_key: Đổi tên key
+  add_after: Thêm phần tử sau
+  add_child: Thêm phần tử con
+  delete_node: Xoá
+  format: Định dạng đẹp
+  minify: Rút gọn
+  sort_keys: Định dạng, sắp xếp key
+  indent: Thụt lề
+  goto_error: Tới chỗ lỗi
+  goto_error_tip: Tới chỗ lỗi cú pháp (F8)
+  next_problem: Lỗi schema tiếp theo
+  expand_all: Mở hết
+  collapse_all: Thu hết
+  expand_depth: Mở tới mức
+  depth_n: "Mức %{n}"
+  expand_subtree: Mở hết bên dưới
+  collapse_subtree: Thu hết bên dưới
+  show_table: Xem thành bảng
+  open_tab: Mở ở tab mới
+  query: Truy vấn (JSONPath / jq)
+  inspector: Khung chi tiết
+  status_bar: Thanh trạng thái
+  zoom: Thu phóng
+  zoom_in: Phóng to
+  zoom_out: Thu nhỏ
+  zoom_reset: Cỡ mặc định
+  font_colors: Phông chữ và màu…
+  compare: So sánh hai JSON…
+  compare_with: So sánh với tệp…
+  choose_schema: Kiểm theo tệp schema…
+  schema_auto: Tự nhận schema
+  schema_off: Không kiểm theo schema
+  about: Giới thiệu JSON
+mode:
+  tree: Cây
+  text: Văn bản
+  split: Cây và văn bản
+  table: Bảng
+indent:
+  two: 2 dấu cách
+  four: 4 dấu cách
+  tab: Tab
+welcome:
+  tagline: Xem, sửa, truy vấn và so sánh JSON
+  open: Mở tệp
+  new: Tài liệu mới
+  paste: Dán từ clipboard
+  compare: So sánh hai JSON
+  recent: Gần đây
+  no_recent: Tệp bạn mở sẽ hiện ở đây.
+find:
+  hint: Tìm key và giá trị
+  keys: Key
+  values: Giá trị
+  keys_tip: Tìm trong key
+  values_tip: Tìm trong giá trị
+  regex: Biểu thức chính quy
+  case: Phân biệt hoa thường
+  none: Không thấy
+  searching: Đang tìm…
+  bad_regex: Mẫu không hợp lệ
+  close: Đóng
+tree:
+  link_tip: "Liên kết: Ctrl+bấm để mở"
+empty:
+  title: Tài liệu trống
+  hint: Gõ hoặc dán JSON vào khung văn bản.
+  no_tree: Chưa có gì để hiện
+  no_tree_hint: Tài liệu chưa có JSON hợp lệ.
+err:
+  syntax: Lỗi cú pháp.
+  stale_tree: Cây đang hiện bản hợp lệ gần nhất.
+  fix_first: Hãy sửa lỗi cú pháp trước.
+  is_dir: "%{p} là thư mục."
+  open: "Không mở được %{p}: %{e}"
+  save: "Không lưu được %{p}: %{e}"
+status:
+  error_at: "Dòng %{l}, cột %{c}: %{msg}"
+  ln_col: "Dòng %{l}, cột %{c}"
+  missing: Tệp không còn trên đĩa
+  conflict: Tệp trên đĩa đã đổi
+  reading: Đang đọc tệp…
+  parsing: "Đang phân tích… %{p}%"
+  copy_path_tip: Bấm để chép đường dẫn
+  size_nodes: "%{size} · %{n} nút"
+  schema_ok: "Schema: %{s} ✓"
+  schema_loading: "Schema: %{s} (đang tải…)"
+  schema_error: "Schema: %{s} (không tải được)"
+  schema_problems: "Schema: %{s} · %{n} lỗi"
+load:
+  reading: "Đang đọc %{size}…"
+  parsing: "Đang phân tích %{size}…"
+conflict:
+  text: "%{name} đã bị chương trình khác sửa."
+  reload: Đọc lại
+  keep: Giữ bản của tôi
+node:
+  object: "Object · %{n} thành phần"
+  array: "Mảng · %{n} phần tử"
+  string: "Chuỗi · %{n} ký tự"
+  number: Số
+  bool: Đúng / sai
+insp:
+  title: Chi tiết
+  none: Chọn một nút trên cây.
+  path: Đường dẫn
+  type: Kiểu
+  line: Dòng
+  value: Giá trị
+  schema: Schema
+  open_link: Mở liên kết
+table:
+  value: giá trị
+  none: Không có mảng để xem thành bảng
+  none_hint: Chọn một mảng (các object) trên cây.
+  size: "%{rows} hàng × %{cols} cột"
+  follow: Theo nút đang chọn
+  follow_tip: Hiện mảng chứa nút đang chọn trên cây
+  sort_tip: "Sắp xếp theo %{c}"
+query:
+  run: Chạy
+  running: Đang chạy…
+  count: "%{n} kết quả"
+  empty: Gõ câu truy vấn rồi nhấn Enter.
+  need_valid: Tài liệu phải là JSON hợp lệ mới truy vấn được.
+  close: Đóng
+  copy: Chép kết quả
+  open_tab: Mở kết quả ở tab mới
+  truncated: "… (còn kết quả không hiện)"
+  jsonpath_tip: "JSONPath: $.a.b[0], $..name, [?(@.price < 10)]"
+  jq_tip: "Bộ lọc jq: .a | map(.b) | select(.x > 1)"
+  at: "Cột %{n}: %{msg}"
+  expected: "Thiếu '%{c}'"
+  unclosed: Chuỗi hoặc ngoặc chưa đóng
+  name: Thiếu tên
+  selector: Thiếu bộ chọn
+  regex: Thiếu biểu thức chính quy /…/
+  number: Số không hợp lệ
+  unknown: "Không biết hàm hay từ '%{w}'"
+  operand: Thiếu giá trị
+  trailing: Có chữ thừa sau câu truy vấn
+jq:
+  unclosed: Chuỗi hoặc ngoặc chưa đóng
+  number: "Số không hợp lệ '%{t}'"
+  char: "Ký tự không mong đợi '%{c}'"
+  expected: "Thiếu %{s}"
+  end: Bộ lọc kết thúc đột ngột
+  key: Thiếu key của object
+  unexpected: "Không mong đợi %{s}"
+  var: "Không có biến $%{v}"
+  empty: Bộ lọc trống
+  too_long: Quá nhiều kết quả
+  index: "Không lấy được phần tử %{k} của %{t}"
+  slice: "Không cắt được %{t}"
+  iter: "Không duyệt được %{t}"
+  obj_key: Key của object phải là chuỗi
+  neg: "Không đổi dấu được %{t}"
+  need: "%{f} cần đầu vào là %{t}"
+  length: Đầu vào của length không hợp lệ
+  del: Đường dẫn của del không hợp lệ
+  func: "Không có hàm %{f}"
+  div0: Chia cho 0
+  arith: "Không dùng được %{op} với %{a} và %{b}"
+  trailing: Có chữ thừa sau bộ lọc
+hint:
+  local: Giờ địa phương
+  color: Màu
+  jwt_header: Phần đầu JWT
+  jwt_payload: Nội dung JWT
+  jwt_times: Thời gian trong JWT
+  expired: đã hết hạn
+  jwt_sig: Chữ ký JWT
+  jwt_unverified: Chưa kiểm (wjson không kiểm chữ ký).
+  base64_json: Base64 → JSON
+  base64_text: Base64 → chữ
+  base64_bin: "Base64 → %{n} byte"
+schema:
+  builtin: có sẵn
+  never: Không được có giá trị ở đây
+  type: "Cần %{want}, lại là %{got}"
+  enum: "Phải là một trong: %{list}"
+  const: "Phải là %{v}"
+  min_len: "Ít nhất %{n} ký tự"
+  max_len: "Nhiều nhất %{n} ký tự"
+  pattern: "Không khớp mẫu %{p}"
+  minimum: "Phải ≥ %{n}"
+  maximum: "Phải ≤ %{n}"
+  ex_minimum: "Phải > %{n}"
+  ex_maximum: "Phải < %{n}"
+  multiple: "Phải là bội của %{n}"
+  any_of: Không khớp dạng nào được phép
+  one_of: Khớp nhiều hơn một dạng (chỉ được một)
+  not: Khớp một dạng không được phép
+  required: "Thiếu thuộc tính bắt buộc \"%{k}\""
+  min_props: "Ít nhất %{n} thuộc tính"
+  max_props: "Nhiều nhất %{n} thuộc tính"
+  additional: "Không được có thuộc tính \"%{k}\""
+  dependent: "Có \"%{k}\" thì phải có \"%{r}\""
+  min_items: "Ít nhất %{n} phần tử"
+  max_items: "Nhiều nhất %{n} phần tử"
+  unique: Phần tử trùng
+  contains: Không phần tử nào khớp dạng cần có
+cmp:
+  left: Trái (A)
+  right: Phải (B)
+  run: So sánh
+  run_tip: So sánh (Ctrl+Enter)
+  swap: Đổi bên
+  back: Xem kết quả
+  clear: Xoá
+  paste: Dán từ clipboard
+  open_file: Mở tệp…
+  hint: Dán JSON vào đây, hoặc mở một tệp
+  big: "Đã nạp (%{size}), quá lớn để hiện ở đây."
+  equal: Giống nhau về cấu trúc (đổi thứ tự key không tính)
+  added: "%{n} thêm"
+  removed: "%{n} bớt"
+  changed: "%{n} đổi"
+  fold_same: Chỉ hiện chỗ khác
+  edit_inputs: Sửa đầu vào
+  next: Chỗ khác tiếp theo (F7)
+  prev: Chỗ khác trước (Shift+F7)
+  list: "Chỗ khác (%{n})"
+toast:
+  copied: Đã chép
+  copied_path: Đã chép đường dẫn
+  copied_value: Đã chép giá trị
+  copied_block: Đã chép khối
+  exported: "Đã lưu %{p}"
+  formatted: Đã định dạng
+  minified: Đã rút gọn
+  cannot_move: Không chuyển tới đó được
+  clipboard_empty: Clipboard không có chữ
+font:
+  family: Phông chữ
+  filter: Lọc
+  system_mono: Phông đơn cách của hệ thống
+  size: Cỡ
+  preview: '{"name": "Lan", "age": 29, "tags": ["a", "b"], "ok": true}'
+colors:
+  title: Màu
+unsaved:
+  title: Lưu thay đổi?
+  one: "%{name} có thay đổi chưa lưu."
+  many: "%{n} tài liệu có thay đổi chưa lưu:"
+  save: Lưu
+  dont_save: Không lưu
+dlg:
+  ok: OK
+  cancel: Huỷ
+  filter_json: Tệp JSON
+  filter_jsonl: JSON Lines
+  filter_csv: CSV
+  filter_schema: JSON Schema
+  filter_all: Mọi tệp
+about:
+  title: Giới thiệu
+  version: "Phiên bản %{v}"
+  desc: Trình xem và sửa JSON theo phong cách Windows 11.
+  license: GPL-3.0-or-later

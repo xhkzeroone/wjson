@@ -1,0 +1,106 @@
+{
+  "$comment": "Tập con của https://json.schemastore.org/package.json (wjson, có sẵn để không cần mạng)",
+  "type": "object",
+  "definitions": {
+    "person": {
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string" },
+            "email": { "type": "string" },
+            "url": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "deps": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 214,
+      "minLength": 1,
+      "pattern": "^(?:(?:@(?:[a-z0-9-*~][a-z0-9-*._~]*)?/[a-z0-9-._~])|[a-z0-9-~])[a-z0-9-._~]*$"
+    },
+    "version": { "type": "string" },
+    "description": { "type": "string" },
+    "keywords": { "type": "array", "items": { "type": "string" } },
+    "homepage": { "type": "string" },
+    "bugs": {
+      "anyOf": [
+        { "type": "string" },
+        { "type": "object", "properties": { "url": { "type": "string" }, "email": { "type": "string" } } }
+      ]
+    },
+    "license": { "type": "string" },
+    "author": { "$ref": "#/definitions/person" },
+    "contributors": { "type": "array", "items": { "$ref": "#/definitions/person" } },
+    "maintainers": { "type": "array", "items": { "$ref": "#/definitions/person" } },
+    "files": { "type": "array", "items": { "type": "string" } },
+    "main": { "type": "string" },
+    "module": { "type": "string" },
+    "types": { "type": "string" },
+    "typings": { "type": "string" },
+    "type": { "enum": ["commonjs", "module"] },
+    "bin": {
+      "type": ["string", "object"],
+      "additionalProperties": { "type": "string" }
+    },
+    "man": { "type": ["string", "array"], "items": { "type": "string" } },
+    "repository": {
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "type": "string" },
+            "url": { "type": "string" },
+            "directory": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "funding": { "type": ["string", "object", "array"] },
+    "scripts": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "config": { "type": "object" },
+    "dependencies": { "$ref": "#/definitions/deps" },
+    "devDependencies": { "$ref": "#/definitions/deps" },
+    "peerDependencies": { "$ref": "#/definitions/deps" },
+    "optionalDependencies": { "$ref": "#/definitions/deps" },
+    "peerDependenciesMeta": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "optional": { "type": "boolean" } }
+      }
+    },
+    "bundleDependencies": { "type": ["boolean", "array"], "items": { "type": "string" } },
+    "bundledDependencies": { "type": ["boolean", "array"], "items": { "type": "string" } },
+    "engines": { "$ref": "#/definitions/deps" },
+    "os": { "type": "array", "items": { "type": "string" } },
+    "cpu": { "type": "array", "items": { "type": "string" } },
+    "private": { "type": "boolean" },
+    "publishConfig": { "type": "object" },
+    "workspaces": {
+      "anyOf": [
+        { "type": "array", "items": { "type": "string" } },
+        { "type": "object", "properties": { "packages": { "type": "array", "items": { "type": "string" } } } }
+      ]
+    },
+    "exports": { "type": ["string", "object", "array", "null"] },
+    "imports": { "type": "object" },
+    "sideEffects": { "type": ["boolean", "array"], "items": { "type": "string" } },
+    "packageManager": { "type": "string", "pattern": "^(npm|pnpm|yarn|bun)@\\d+\\.\\d+\\.\\d+(-.+)?(\\+.+)?$" },
+    "overrides": { "type": "object" },
+    "resolutions": { "type": "object" }
+  }
+}

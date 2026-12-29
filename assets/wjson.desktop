@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=JSON
+GenericName=JSON Viewer
+GenericName[vi]=Trình xem JSON
+Comment=View, edit and compare JSON: tree, text, JSONPath, tables
+Comment[vi]=Xem, sửa và so sánh JSON: cây, văn bản, JSONPath, bảng
+Exec=wjson %F
+Icon=wjson
+Terminal=false
+StartupNotify=true
+StartupWMClass=wjson
+Categories=Development;Utility;TextEditor;
+Keywords=json;jsonl;ndjson;jsonc;json5;jsonpath;jq;viewer;editor;diff;
+MimeType=application/json;application/x-ndjson;application/jsonl;application/json5;application/geo+json;application/schema+json;
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New window
+Name[vi]=Cửa sổ mới
+Exec=wjson --new-window

@@ -1,0 +1,304 @@
+app:
+  name: JSON
+  title: "%{name} - JSON"
+tab:
+  start: Start
+  untitled: "Untitled %{n}"
+  compare: Compare
+menu:
+  file: File
+  edit: Edit
+  view: View
+  tools: Tools
+  help: Help
+  language: Language
+act:
+  new_doc: New document
+  start_tab: New tab
+  new_window: New window
+  open: Open…
+  recent: Recent files
+  no_recent: No recent files
+  clear_recent: Clear the list
+  paste_new: Paste as new tab
+  save: Save
+  save_as: Save as…
+  export_csv: Export as CSV…
+  reload: Reload
+  open_folder: Show in folder
+  copy_file_path: Copy file path
+  close_tab: Close tab
+  close_window: Close window
+  undo: Undo
+  redo: Redo
+  cut: Cut
+  copy: Copy
+  paste: Paste
+  select_all: Select all
+  find: Find
+  find_next: Find next
+  find_prev: Find previous
+  copy_path: Copy path
+  copy_value: Copy value
+  copy_block: Copy block
+  edit_value: Edit value
+  rename_key: Rename key
+  add_after: Add item after
+  add_child: Add child item
+  delete_node: Delete
+  format: Format
+  minify: Minify
+  sort_keys: Format with sorted keys
+  indent: Indentation
+  goto_error: Go to error
+  goto_error_tip: Go to the syntax error (F8)
+  next_problem: Next schema problem
+  expand_all: Expand all
+  collapse_all: Collapse all
+  expand_depth: Expand to level
+  depth_n: "Level %{n}"
+  expand_subtree: Expand everything below
+  collapse_subtree: Collapse everything below
+  show_table: Show as table
+  open_tab: Open in new tab
+  query: Query (JSONPath / jq)
+  inspector: Details pane
+  status_bar: Status bar
+  zoom: Zoom
+  zoom_in: Zoom in
+  zoom_out: Zoom out
+  zoom_reset: Restore default zoom
+  font_colors: Font and colours…
+  compare: Compare two JSON…
+  compare_with: Compare with file…
+  choose_schema: Validate with schema file…
+  schema_auto: Detect schema automatically
+  schema_off: Don't validate with a schema
+  about: About JSON
+mode:
+  tree: Tree
+  text: Text
+  split: Tree and text
+  table: Table
+indent:
+  two: 2 spaces
+  four: 4 spaces
+  tab: Tabs
+welcome:
+  tagline: View, edit, query and compare JSON
+  open: Open file
+  new: New document
+  paste: Paste from clipboard
+  compare: Compare two JSON
+  recent: Recent
+  no_recent: Files you open show up here.
+find:
+  hint: Find keys and values
+  keys: Keys
+  values: Values
+  keys_tip: Search in keys
+  values_tip: Search in values
+  regex: Regular expression
+  case: Match case
+  none: No results
+  searching: Searching…
+  bad_regex: Invalid pattern
+  close: Close
+tree:
+  link_tip: "Link: Ctrl+click to open"
+empty:
+  title: Empty document
+  hint: Type or paste JSON in the text pane.
+  no_tree: Nothing to show yet
+  no_tree_hint: The document has no valid JSON yet.
+err:
+  syntax: Syntax error.
+  stale_tree: The tree shows the last valid version.
+  fix_first: Fix the syntax error first.
+  is_dir: "%{p} is a folder."
+  open: "Can't open %{p}: %{e}"
+  save: "Can't save %{p}: %{e}"
+status:
+  error_at: "Line %{l}, column %{c}: %{msg}"
+  ln_col: "Ln %{l}, Col %{c}"
+  missing: The file is no longer on disk
+  conflict: The file changed on disk
+  reading: Reading the file…
+  parsing: "Parsing… %{p}%"
+  copy_path_tip: Click to copy the path
+  size_nodes: "%{size} · %{n} nodes"
+  schema_ok: "Schema: %{s} ✓"
+  schema_loading: "Schema: %{s} (loading…)"
+  schema_error: "Schema: %{s} (couldn't load)"
+  schema_problems: "Schema: %{s} · %{n} problems"
+load:
+  reading: "Reading %{size}…"
+  parsing: "Parsing %{size}…"
+conflict:
+  text: "%{name} was changed by another program."
+  reload: Reload
+  keep: Keep my version
+node:
+  object: "Object · %{n} members"
+  array: "Array · %{n} items"
+  string: "String · %{n} characters"
+  number: Number
+  bool: Boolean
+insp:
+  title: Details
+  none: Select a node in the tree.
+  path: Path
+  type: Type
+  line: Line
+  value: Value
+  schema: Schema
+  open_link: Open link
+table:
+  value: value
+  none: No array to show as a table
+  none_hint: Select an array (of objects) in the tree.
+  size: "%{rows} rows × %{cols} columns"
+  follow: Follow the selection
+  follow_tip: Show the array that holds the node selected in the tree
+  sort_tip: "Sort by %{c}"
+query:
+  run: Run
+  running: Running…
+  count: "%{n} results"
+  empty: Type a query and press Enter.
+  need_valid: The document must be valid JSON to query it.
+  close: Close
+  copy: Copy results
+  open_tab: Open results in a new tab
+  truncated: "… (more results not shown)"
+  jsonpath_tip: "JSONPath: $.a.b[0], $..name, [?(@.price < 10)]"
+  jq_tip: "jq filter: .a | map(.b) | select(.x > 1)"
+  at: "Column %{n}: %{msg}"
+  expected: "Expected '%{c}'"
+  unclosed: Unclosed string or bracket
+  name: Expected a name
+  selector: Expected a selector
+  regex: Expected a regular expression /…/
+  number: Invalid number
+  unknown: "Unknown function or word '%{w}'"
+  operand: Expected a value
+  trailing: Unexpected text after the query
+jq:
+  unclosed: Unclosed string or bracket
+  number: "Invalid number '%{t}'"
+  char: "Unexpected character '%{c}'"
+  expected: "Expected %{s}"
+  end: Unexpected end of the filter
+  key: Expected an object key
+  unexpected: "Unexpected %{s}"
+  var: "Unknown variable $%{v}"
+  empty: Empty filter
+  too_long: Too many results
+  index: "Cannot index %{t} with %{k}"
+  slice: "Cannot slice %{t}"
+  iter: "Cannot iterate over %{t}"
+  obj_key: Object keys must be strings
+  neg: "Cannot negate %{t}"
+  need: "%{f} needs %{t} input"
+  length: Invalid input for length
+  del: Invalid path for del
+  func: "Unknown function %{f}"
+  div0: Division by zero
+  arith: "Cannot apply %{op} to %{a} and %{b}"
+  trailing: Unexpected text after the filter
+hint:
+  local: Local time
+  color: Colour
+  jwt_header: JWT header
+  jwt_payload: JWT payload
+  jwt_times: JWT times
+  expired: expired
+  jwt_sig: JWT signature
+  jwt_unverified: Not verified (wjson does not check signatures).
+  base64_json: Base64 → JSON
+  base64_text: Base64 → text
+  base64_bin: "Base64 → %{n} bytes"
+schema:
+  builtin: built in
+  never: No value is allowed here
+  type: "Expected %{want}, found %{got}"
+  enum: "Must be one of: %{list}"
+  const: "Must be %{v}"
+  min_len: "At least %{n} characters"
+  max_len: "At most %{n} characters"
+  pattern: "Does not match the pattern %{p}"
+  minimum: "Must be ≥ %{n}"
+  maximum: "Must be ≤ %{n}"
+  ex_minimum: "Must be > %{n}"
+  ex_maximum: "Must be < %{n}"
+  multiple: "Must be a multiple of %{n}"
+  any_of: Matches none of the allowed forms
+  one_of: Matches more than one of the forms (exactly one is allowed)
+  not: Matches a form that is not allowed
+  required: "Missing required property \"%{k}\""
+  min_props: "At least %{n} properties"
+  max_props: "At most %{n} properties"
+  additional: "Property \"%{k}\" is not allowed"
+  dependent: "\"%{k}\" needs \"%{r}\" too"
+  min_items: "At least %{n} items"
+  max_items: "At most %{n} items"
+  unique: Duplicate item
+  contains: No item matches the required form
+cmp:
+  left: Left (A)
+  right: Right (B)
+  run: Compare
+  run_tip: Compare (Ctrl+Enter)
+  swap: Swap sides
+  back: Show result
+  clear: Clear
+  paste: Paste from clipboard
+  open_file: Open file…
+  hint: Paste JSON here, or open a file
+  big: "Loaded (%{size}), too large to show here."
+  equal: Same structure (key order is not a difference)
+  added: "%{n} added"
+  removed: "%{n} removed"
+  changed: "%{n} changed"
+  fold_same: Only show differences
+  edit_inputs: Edit inputs
+  next: Next difference (F7)
+  prev: Previous difference (Shift+F7)
+  list: "Differences (%{n})"
+toast:
+  copied: Copied
+  copied_path: Path copied
+  copied_value: Value copied
+  copied_block: Block copied
+  exported: "Saved %{p}"
+  formatted: Formatted
+  minified: Minified
+  cannot_move: Can't move it there
+  clipboard_empty: The clipboard has no text
+font:
+  family: Font
+  filter: Filter
+  system_mono: System monospace
+  size: Size
+  preview: '{"name": "Lan", "age": 29, "tags": ["a", "b"], "ok": true}'
+colors:
+  title: Colours
+unsaved:
+  title: Save your changes?
+  one: "%{name} has changes that are not saved."
+  many: "%{n} documents have changes that are not saved:"
+  save: Save
+  dont_save: Don't save
+dlg:
+  ok: OK
+  cancel: Cancel
+  filter_json: JSON files
+  filter_jsonl: JSON Lines
+  filter_csv: CSV
+  filter_schema: JSON Schema
+  filter_all: All files
+about:
+  title: About
+  version: "Version %{v}"
+  desc: A JSON viewer and editor in the style of Windows 11.
+  license: GPL-3.0-or-later
