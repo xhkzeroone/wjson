@@ -19,6 +19,8 @@ document is a tab in the title bar. The binary is `wjson`; the app calls itself 
 | ![Schema](docs/screenshots/16-schema.png) | ![Big file](docs/screenshots/19-big-loading.png) |
 | **JSONC with comments and trailing commas** | **Editing in the tree** |
 | ![JSONC](docs/screenshots/17-jsonc.png) | ![Edit](docs/screenshots/22-edited.png) |
+| **Light theme follows the desktop** | **Compare, light theme** |
+| ![Light](docs/screenshots/26-light-tree.png) | ![Light compare](docs/screenshots/28-light-compare.png) |
 
 ```sh
 git clone --recursive https://github.com/xhkzeroone/wjson.git   # w11ui is a submodule

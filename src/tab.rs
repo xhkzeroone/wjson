@@ -181,6 +181,8 @@ pub struct DocTab {
     pub last_selected: Option<u32>,
     /// Ô văn bản: lần cuối đồng bộ ở byte này.
     pub last_cursor: usize,
+    /// Màn hình tải hiện từ lúc nào (chỉ báo chỉ hiện sau 300 ms).
+    pub loading_since: Option<std::time::Instant>,
 }
 
 impl DocTab {
@@ -211,6 +213,7 @@ impl DocTab {
             ed_marks: (u64::MAX, vec![]),
             last_selected: None,
             last_cursor: usize::MAX,
+            loading_since: None,
         }
     }
 

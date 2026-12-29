@@ -22,6 +22,7 @@ mod settings;
 mod tab;
 mod table;
 mod value;
+mod widgets;
 
 /// Tên thư mục cấu hình, app id, lớp cửa sổ.
 pub const APP_ID: &str = "wjson";

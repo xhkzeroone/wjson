@@ -359,11 +359,13 @@ pub fn show(
     let mut ev = vec![];
     let Some(_arr) = st.array else { return ev };
     let c = w11ui::tokens::colors(ui.visuals());
+    // Table: rows 28 (taller only when the font is zoomed), column titles 22, small, text_secondary
     let row_h = (ui.fonts_mut(|f| f.row_height(font)) + 10.0)
         .round()
-        .max(w11ui::tokens::CONTROL_H_COMPACT + 4.0);
+        .max(w11ui::tokens::ROW_H);
+    let head_h = 22.0;
     let char_w = ui.fonts_mut(|f| f.glyph_width(font, '0'));
-    let head_font = FontId::proportional(w11ui::tokens::TEXT_SMALL + 0.5);
+    let head_font = FontId::proportional(w11ui::tokens::TEXT_SMALL);
     let ncols = st.col_count();
     // bề rộng ban đầu theo nội dung
     if st.widths.len() != ncols + 1 {
@@ -402,13 +404,13 @@ pub fn show(
     area.show_viewport(ui, |ui, vp| {
         let content = vec2(
             total_w.max(ui.available_width()),
-            (nrows as f32 + 1.0) * row_h,
+            head_h + nrows as f32 * row_h,
         );
         let (rect, _) = ui.allocate_exact_size(content, Sense::hover());
         let o = rect.min;
         let p = ui.painter().clone();
-        let first = ((vp.min.y / row_h).floor() as usize).saturating_sub(1);
-        let last = (((vp.max.y / row_h).ceil() as usize) + 1).min(nrows);
+        let first = (((vp.min.y - head_h).max(0.0) / row_h).floor() as usize).saturating_sub(1);
+        let last = ((((vp.max.y - head_h).max(0.0) / row_h).ceil() as usize) + 1).min(nrows);
         let xs: Vec<f32> = st
             .widths
             .iter()
@@ -420,18 +422,18 @@ pub fn show(
             .collect();
         for k in first..last {
             let r = st.order[k];
-            let y = o.y + (k as f32 + 1.0) * row_h;
+            let y = o.y + head_h + k as f32 * row_h;
             let row_rect = Rect::from_min_size(pos2(o.x, y), vec2(content.x, row_h));
             let row_sel = st.selected.is_some_and(|s| s == r || d.is_within(s, r));
             if row_sel {
                 p.rect_filled(row_rect, 0.0, c.accent_tint);
-            } else if k % 2 == 1 {
-                p.rect_filled(row_rect, 0.0, c.subtle_hover.gamma_multiply(0.5));
+            } else if ui.rect_contains_pointer(row_rect) {
+                p.rect_filled(row_rect, 0.0, c.subtle_hover);
             }
             p.hline(
                 row_rect.x_range(),
                 row_rect.bottom() - 0.5,
-                Stroke::new(1.0, c.stroke_divider.gamma_multiply(0.6)),
+                Stroke::new(1.0, c.stroke_hairline),
             );
             // số thứ tự (vị trí trong mảng)
             let idx = d.node(r).idx;
@@ -498,7 +500,7 @@ pub fn show(
         }
         // tiêu đề dính ở trên
         let hy = o.y + vp.min.y;
-        let head = Rect::from_min_size(pos2(o.x, hy), vec2(content.x, row_h));
+        let head = Rect::from_min_size(pos2(o.x, hy), vec2(content.x, head_h));
         p.rect_filled(head, 0.0, ui.visuals().panel_fill);
         p.hline(
             head.x_range(),
@@ -513,32 +515,39 @@ pub fn show(
             c.text_secondary,
         );
         for col in 0..ncols {
-            let cr =
-                Rect::from_min_size(pos2(o.x + xs[col + 1], hy), vec2(st.widths[col + 1], row_h));
+            let cr = Rect::from_min_size(
+                pos2(o.x + xs[col + 1], hy),
+                vec2(st.widths[col + 1], head_h),
+            );
             let resp = ui.interact(cr, id.with(("head", col)), Sense::click());
             if resp.hovered() {
                 p.rect_filled(cr, 0.0, c.subtle_hover);
             }
             let name = st.col_name(col);
-            let arrow = match st.sort {
-                Some((x, true)) if x == col => " ▲",
-                Some((x, false)) if x == col => " ▼",
-                _ => "",
-            };
             let clip = cr.shrink2(vec2(8.0, 0.0));
-            let g = ui.painter().layout_no_wrap(
-                format!("{name}{arrow}"),
-                head_font.clone(),
-                ui.visuals().strong_text_color(),
-            );
+            let g = ui
+                .painter()
+                .layout_no_wrap(name.clone(), head_font.clone(), c.text_secondary);
+            let gw = g.size().x;
             p.with_clip_rect(clip.intersect(p.clip_rect())).galley(
                 pos2(clip.left(), cr.center().y - g.size().y / 2.0),
                 g,
-                fg,
+                c.text_secondary,
             );
+            // sorted column: chevron 10 next to the name (up = ascending)
+            if let Some((x, asc)) = st.sort
+                && x == col
+            {
+                let cx = (clip.left() + gw + 6.0 + 5.0).min(clip.right() - 5.0);
+                let (cy, h) = (cr.center().y, 2.5);
+                let dy = if asc { -h } else { h };
+                let stroke = Stroke::new(w11ui::tokens::icon_stroke(10.0), c.text_secondary);
+                p.line_segment([pos2(cx - 4.0, cy - dy), pos2(cx, cy + dy)], stroke);
+                p.line_segment([pos2(cx, cy + dy), pos2(cx + 4.0, cy - dy)], stroke);
+            }
             p.vline(
                 cr.left(),
-                cr.y_range().shrink(6.0),
+                cr.y_range().shrink(4.0),
                 Stroke::new(1.0, c.stroke_divider),
             );
             if resp
@@ -548,7 +557,7 @@ pub fn show(
                 sort_click = Some(col);
             }
             // mép phải: kéo để đổi bề rộng
-            let edge = Rect::from_center_size(pos2(cr.right(), cr.center().y), vec2(8.0, row_h));
+            let edge = Rect::from_center_size(pos2(cr.right(), cr.center().y), vec2(8.0, head_h));
             let er = ui
                 .interact(edge, id.with(("edge", col)), Sense::drag())
                 .on_hover_cursor(egui::CursorIcon::ResizeColumn);

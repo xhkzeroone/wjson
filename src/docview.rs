@@ -108,6 +108,7 @@ fn content(
         loading(ui, t, out);
         return;
     }
+    t.loading_since = None;
     if t.find.open {
         find_bar(ui, t, out);
     }
@@ -119,9 +120,7 @@ fn content(
     if t.query.open {
         query_pane(ui, t, font, pal, bg, out);
     }
-    if t.inspector {
-        inspector(ui, t, font, pal, bg, out);
-    }
+    inspector(ui, t, font, pal, bg, out);
     // tài liệu hỏng chưa có cây: mở như văn bản để sửa
     let broken = t.shown.is_none() && t.doc.error().is_some() && !t.is_blank();
     let mode = if broken && !t.mode.shows_text() {
@@ -152,49 +151,50 @@ fn content(
 
 fn conflict_banner(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
     let warn = tk::colors(ui.visuals()).warning;
-    tk::infobar_frame(ui.visuals(), warn, false).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr!("conflict.text", name = t.title()));
-            if ui
-                .add(w11ui::button::standard(tr!("conflict.reload")))
-                .clicked()
-            {
-                out.reload = true;
-            }
+    crate::widgets::info_bar(
+        ui,
+        warn,
+        '!',
+        &tr!("status.conflict"),
+        &tr!("conflict.text", name = t.title()),
+        |ui| {
+            // right to left: the safe choice at the edge, the main one left of it
             if ui
                 .add(w11ui::button::standard(tr!("conflict.keep")))
                 .clicked()
             {
                 t.conflict = false;
             }
-        });
-    });
+            if ui
+                .add(w11ui::button::standard(tr!("conflict.reload")))
+                .clicked()
+            {
+                out.reload = true;
+            }
+        },
+    );
 }
 
 fn error_bar(ui: &mut Ui, t: &mut DocTab, broken: bool, out: &mut Out) {
     let Some(e) = t.doc.error() else { return };
     let c = tk::colors(ui.visuals());
-    let msg = tr!("status.error_at", l = e.line, c = e.col, msg = e.message());
-    tk::infobar_frame(ui.visuals(), c.danger, false).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(tr!("err.syntax")).strong());
-            ui.label(msg);
-            if !broken && t.shown.is_some() {
-                ui.label(RichText::new(tr!("err.stale_tree")).color(c.text_secondary));
-            }
-            if ui
-                .add(w11ui::button::standard(tr!("act.goto_error")))
-                .clicked()
-            {
-                out.acts.push(Action::GotoError);
-            }
-        });
+    let mut msg = tr!("status.error_at", l = e.line, c = e.col, msg = e.message());
+    if !broken && t.shown.is_some() {
+        msg = format!("{msg} · {}", tr!("err.stale_tree"));
+    }
+    crate::widgets::info_bar(ui, c.danger, '!', &tr!("err.syntax"), &msg, |ui| {
+        if ui
+            .add(w11ui::button::standard(tr!("act.goto_error")))
+            .on_hover_text("F8")
+            .clicked()
+        {
+            out.acts.push(Action::GotoError);
+        }
     });
 }
 
 fn loading(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
+    let started = *t.loading_since.get_or_insert_with(std::time::Instant::now);
     let (label, p) = if let Some(r) = &t.reading {
         let size = std::fs::metadata(&r.path)
             .map(|m| m.len() as usize)
@@ -212,23 +212,31 @@ fn loading(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
             t.doc.loading(),
         )
     };
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(100));
+    // Loading: nothing for the first 300 ms (quick jobs do not flash)
+    if started.elapsed() < tk::SPINNER_DELAY {
+        return;
+    }
     ui.vertical_centered(|ui| {
-        ui.add_space((ui.available_height() / 2.0 - 70.0).max(24.0));
-        ui.add(egui::Spinner::new().size(28.0));
+        ui.add_space((ui.available_height() / 2.0 - 80.0).max(tk::SPACE_48));
+        // the whole content area: spinner 32
+        ui.add(egui::Spinner::new().size(tk::ICON_XL));
         ui.add_space(tk::SPACE_12);
         ui.label(RichText::new(t.title()).size(tk::TEXT_SUBTITLE).strong());
         ui.label(RichText::new(label).color(tk::colors(ui.visuals()).text_secondary));
         if let Some(p) = p {
             ui.add_space(tk::SPACE_8);
-            ui.add(
-                egui::ProgressBar::new(p)
-                    .desired_width(320.0)
-                    .show_percentage(),
+            crate::widgets::progress_line(ui, p, 320.0);
+            ui.label(
+                RichText::new(format!("{}%", (p * 100.0) as u32))
+                    .size(tk::TEXT_SMALL)
+                    .color(tk::colors(ui.visuals()).text_secondary),
             );
         }
         ui.add_space(tk::SPACE_16);
         if ui
-            .add(w11ui::button::standard(tr!("dlg.cancel")).min_width(120.0))
+            .add(w11ui::button::standard(tr!("dlg.cancel")).dialog())
             .clicked()
         {
             if let Some(j) = &t.doc.job {
@@ -237,8 +245,6 @@ fn loading(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
             out.close = true;
         }
     });
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(100));
 }
 
 /// Nút bật / tắt có chữ (Keys, Values, .*, Aa).
@@ -248,17 +254,13 @@ fn chip(ui: &mut Ui, text: &str, on: bool, tip: &str) -> egui::Response {
         .painter()
         .layout_no_wrap(text.to_string(), font, ui.visuals().text_color());
     let w = (g.size().x + 16.0).max(tk::ICON_BUTTON_W);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, tk::CONTROL_H - 4.0), Sense::click());
+    // compact (24) chip in a dense row; "on" = subtle_selected, as every toggle (SegmentedControl)
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, tk::CONTROL_H_COMPACT), Sense::click());
     if let Some(f) = icons::subtle_fill(ui, &resp, on) {
-        ui.painter().rect_filled(rect, tk::RADIUS_MD, f);
+        ui.painter().rect_filled(rect, tk::RADIUS_SM, f);
     }
-    if on {
-        ui.painter().rect_stroke(
-            rect,
-            tk::RADIUS_MD,
-            Stroke::new(1.0, ui.visuals().selection.stroke.color.gamma_multiply(0.6)),
-            egui::StrokeKind::Inside,
-        );
+    if resp.has_focus() {
+        tk::paint_focus(ui, rect, tk::RADIUS_SM);
     }
     let col = if on {
         tk::colors(ui.visuals()).text_strong
@@ -273,30 +275,32 @@ fn find_bar(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
     let _ = out;
     let c = tk::colors(ui.visuals());
     let mut close = false;
+    // a bar like the toolbar: 36 high, 12 at both ends, line below
     egui::Panel::top(Id::unique(("find", t.id)))
-        .exact_size(tk::TOOLBAR_H + 4.0)
+        .exact_size(tk::TOOLBAR_H)
         .frame(
             egui::Frame::new()
                 .fill(ui.visuals().panel_fill)
-                .inner_margin(egui::Margin::symmetric(12, 4)),
+                .inner_margin(tk::margin_bar_single()),
         )
         .show_separator_line(true)
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = tk::SPACE_8;
                 let f = &mut t.find;
-                let q = ui.add(
-                    egui::TextEdit::singleline(&mut f.opts.query)
-                        .hint_text(tr!("find.hint"))
-                        .desired_width(280.0)
-                        .id(Id::unique(("find_q", t.id))),
+                let (q, _) = crate::widgets::search_box(
+                    ui,
+                    &mut f.opts.query,
+                    Id::unique(("find_q", t.id)),
+                    &tr!("find.hint"),
+                    300.0,
                 );
                 if f.focus {
                     q.request_focus();
                     f.focus = false;
                 }
                 let enter = q.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                ui.spacing_mut().item_spacing.x = tk::SPACE_4;
+                ui.spacing_mut().item_spacing.x = tk::SPACE_2;
                 let mut keys = f.opts.keys;
                 let mut values = f.opts.values;
                 if chip(ui, &tr!("find.keys"), keys, &tr!("find.keys_tip")).clicked() {
@@ -410,13 +414,8 @@ fn find_bar(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
 // ---------------------------------------------------------------------------------------------
 // Cây
 
-fn placeholder(ui: &mut Ui, title: &str, hint: &str) {
-    ui.vertical_centered(|ui| {
-        ui.add_space((ui.available_height() / 2.0 - 40.0).max(24.0));
-        ui.label(RichText::new(title).size(tk::TEXT_SUBTITLE).strong());
-        ui.add_space(tk::SPACE_4);
-        ui.label(RichText::new(hint).color(tk::colors(ui.visuals()).text_secondary));
-    });
+fn placeholder(ui: &mut Ui, icon: Icon, title: &str, hint: &str) {
+    crate::widgets::empty_state(ui, icon, title, hint, 0.0);
 }
 
 fn node_menu(ui: &mut Ui, d: &Doc, i: u32, editable: bool, cmds: &mut Vec<(NodeCmd, u32)>) {
@@ -514,7 +513,14 @@ fn node_menu(ui: &mut Ui, d: &Doc, i: u32, editable: bool, cmds: &mut Vec<(NodeC
             true,
         );
         if d.kind(i) == Kind::Arr {
-            it(ui, None, tr!("act.show_table"), "", NodeCmd::Table, true);
+            it(
+                ui,
+                Some(Icon::ViewDetails),
+                tr!("act.show_table"),
+                "",
+                NodeCmd::Table,
+                true,
+            );
         }
         it(
             ui,
@@ -532,15 +538,20 @@ use w11ui::ctxmenu;
 fn tree(ui: &mut Ui, t: &mut DocTab, font: &FontId, pal: &Palette, out: &mut Out) {
     let Some(p) = t.shown.clone() else {
         if t.is_blank() {
-            placeholder(ui, &tr!("empty.title"), &tr!("empty.hint"));
+            placeholder(ui, Icon::Open, &tr!("empty.title"), &tr!("empty.hint"));
         } else {
-            placeholder(ui, &tr!("empty.no_tree"), &tr!("empty.no_tree_hint"));
+            placeholder(
+                ui,
+                Icon::ViewTree,
+                &tr!("empty.no_tree"),
+                &tr!("empty.no_tree_hint"),
+            );
         }
         return;
     };
     let d = &p.doc;
     if d.is_empty() || t.is_blank() {
-        placeholder(ui, &tr!("empty.title"), &tr!("empty.hint"));
+        placeholder(ui, Icon::Open, &tr!("empty.title"), &tr!("empty.hint"));
         return;
     }
     let fresh = p.generation == t.doc.generation;
@@ -763,7 +774,12 @@ fn table_view(
     out: &mut Out,
 ) {
     let Some(p) = t.shown.clone() else {
-        placeholder(ui, &tr!("empty.no_tree"), &tr!("empty.no_tree_hint"));
+        placeholder(
+            ui,
+            Icon::ViewTree,
+            &tr!("empty.no_tree"),
+            &tr!("empty.no_tree_hint"),
+        );
         return;
     };
     let d = &p.doc;
@@ -776,7 +792,7 @@ fn table_view(
         .frame(
             egui::Frame::new()
                 .fill(ui.visuals().panel_fill)
-                .inner_margin(egui::Margin::symmetric(12, 3)),
+                .inner_margin(tk::margin_bar_single()),
         )
         .show_separator_line(true)
         .show(ui, |ui| {
@@ -823,7 +839,12 @@ fn table_view(
             });
         });
     if t.table.array.is_none() {
-        placeholder(ui, &tr!("table.none"), &tr!("table.none_hint"));
+        placeholder(
+            ui,
+            Icon::ViewDetails,
+            &tr!("table.none"),
+            &tr!("table.none_hint"),
+        );
         return;
     }
     let id = Id::unique(("table", t.id));
@@ -868,56 +889,23 @@ fn query_pane(
         .frame(
             egui::Frame::new()
                 .fill(ui.visuals().panel_fill)
-                .inner_margin(egui::Margin::symmetric(12, 8)),
+                .inner_margin(tk::margin_pane()),
         )
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.set_height(tk::CONTROL_H);
-                ui.spacing_mut().item_spacing.x = tk::SPACE_4;
-                for (l, name) in [(QueryLang::JsonPath, "JSONPath"), (QueryLang::Jq, "jq")] {
-                    let tip = if l == QueryLang::JsonPath {
-                        tr!("query.jsonpath_tip")
-                    } else {
-                        tr!("query.jq_tip")
-                    };
-                    if chip(ui, name, t.query.lang == l, &tip).clicked() && t.query.lang != l {
-                        t.query.lang = l;
-                        t.query.out = None;
-                        t.query.ran = None;
-                        t.query.focus = true;
-                    }
-                }
-                ui.add_space(tk::SPACE_8);
-                let hint = match t.query.lang {
-                    QueryLang::JsonPath => "$.store.book[?(@.price < 10)].title",
-                    QueryLang::Jq => ".users[] | select(.age > 30) | .name",
-                };
-                let w = (ui.available_width() - 260.0).max(160.0);
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut t.query.text)
-                        .font(FontId::monospace(tk::TEXT_MONO))
-                        .hint_text(hint)
-                        .desired_width(w)
-                        .id(Id::unique(("query_q", t.id))),
-                );
-                if t.query.focus {
-                    r.request_focus();
-                    t.query.focus = false;
-                }
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-                ui.spacing_mut().item_spacing.x = tk::SPACE_8;
-                if ui
-                    .add(w11ui::button::accent(tr!("query.run")))
-                    .on_hover_text("Enter")
-                    .clicked()
-                    || enter
-                {
-                    t.run_query(&ctx);
-                    t.query.focus = true;
-                }
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            // right part first (Mục Khoảng cách §5), the input takes what is left
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), tk::CONTROL_H),
+                egui::Layout::right_to_left(Align::Center),
+                |ui| {
                     ui.spacing_mut().item_spacing.x = tk::SPACE_2;
-                    if icons::button(ui, Icon::Close, &tr!("query.close"), false).clicked() {
+                    if icons::button(
+                        ui,
+                        Icon::Close,
+                        &format!("{} (Ctrl+J)", tr!("query.close")),
+                        false,
+                    )
+                    .clicked()
+                    {
                         close = true;
                     }
                     let has = matches!(t.query.out, Some(Ok(_)));
@@ -939,11 +927,18 @@ fn query_pane(
                     {
                         out.copy = query_text(t);
                     }
-                    ui.add_space(tk::SPACE_8);
+                    ui.add_space(tk::SPACE_4);
+                    tk::vsep(ui);
+                    ui.spacing_mut().item_spacing.x = tk::SPACE_8;
+                    ui.add_space(tk::SPACE_4);
                     let label = match &t.query.out {
                         _ if t.query.job.is_some() => tr!("query.running"),
-                        Some(Ok(QueryOut::Nodes(n))) => tr!("query.count", n = n.len()),
-                        Some(Ok(QueryOut::Values(v))) => tr!("query.count", n = v.len()),
+                        Some(Ok(QueryOut::Nodes(n))) => {
+                            tr!("query.count", n = crate::compare::count(n.len()))
+                        }
+                        Some(Ok(QueryOut::Values(v))) => {
+                            tr!("query.count", n = crate::compare::count(v.len()))
+                        }
                         _ => String::new(),
                     };
                     ui.label(
@@ -951,8 +946,55 @@ fn query_pane(
                             .size(tk::TEXT_SMALL)
                             .color(c.text_secondary),
                     );
-                });
-            });
+                    let run = ui
+                        .add(w11ui::button::accent(tr!("query.run")))
+                        .on_hover_text("Enter")
+                        .clicked();
+                    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = tk::SPACE_2;
+                        for (l, name) in [(QueryLang::JsonPath, "JSONPath"), (QueryLang::Jq, "jq")]
+                        {
+                            let tip = if l == QueryLang::JsonPath {
+                                tr!("query.jsonpath_tip")
+                            } else {
+                                tr!("query.jq_tip")
+                            };
+                            if chip(ui, name, t.query.lang == l, &tip).clicked()
+                                && t.query.lang != l
+                            {
+                                t.query.lang = l;
+                                t.query.out = None;
+                                t.query.ran = None;
+                                t.query.focus = true;
+                            }
+                        }
+                        ui.spacing_mut().item_spacing.x = tk::SPACE_8;
+                        ui.add_space(tk::SPACE_4);
+                        let hint = match t.query.lang {
+                            QueryLang::JsonPath => "$.store.book[?(@.price < 10)].title",
+                            QueryLang::Jq => ".users[] | select(.age > 30) | .name",
+                        };
+                        let r = ui.add(
+                            egui::TextEdit::singleline(&mut t.query.text)
+                                .font(FontId::monospace(tk::TEXT_MONO))
+                                .hint_text(hint)
+                                .desired_width(ui.available_width())
+                                .min_size(vec2(0.0, tk::CONTROL_H))
+                                .align(egui::Align2::LEFT_CENTER)
+                                .id(Id::unique(("query_q", t.id))),
+                        );
+                        if t.query.focus {
+                            r.request_focus();
+                            t.query.focus = false;
+                        }
+                        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                        if run || enter {
+                            t.run_query(&ctx);
+                            t.query.focus = true;
+                        }
+                    });
+                },
+            );
             ui.add_space(tk::SPACE_8);
             let mut pick: Option<(usize, u32)> = None;
             egui::Frame::new()
@@ -979,7 +1021,7 @@ fn query_pane(
                         Some(Ok(QueryOut::Nodes(nodes))) => {
                             let Some(p) = t.shown.clone() else { return };
                             let d = &p.doc;
-                            let row_h = tk::ROW_H - 4.0;
+                            let row_h = tk::ROW_H;
                             egui::ScrollArea::vertical()
                                 .id_salt(("query_rows", t.id))
                                 .auto_shrink(false)
@@ -994,9 +1036,17 @@ fn query_pane(
                                             ui.allocate_exact_size(vec2(w, row_h), Sense::click());
                                         let sel = t.query.selected == Some(k);
                                         if sel {
-                                            ui.painter().rect_filled(rect, 0.0, c.accent_tint);
+                                            ui.painter().rect_filled(
+                                                tk::row_fill_rect(rect),
+                                                tk::RADIUS_MD,
+                                                c.accent_tint,
+                                            );
                                         } else if resp.hovered() {
-                                            ui.painter().rect_filled(rect, 0.0, c.subtle_hover);
+                                            ui.painter().rect_filled(
+                                                tk::row_fill_rect(rect),
+                                                tk::RADIUS_MD,
+                                                c.subtle_hover,
+                                            );
                                         }
                                         let path = d.path(n);
                                         let mut job = egui::text::LayoutJob::default();
@@ -1137,7 +1187,9 @@ fn inspector(
     out: &mut Out,
 ) {
     let c = tk::colors(ui.visuals());
-    let small = FontId::new(font.size.min(12.5), font.family.clone());
+    let small = FontId::new(font.size.min(tk::TEXT_MONO), font.family.clone());
+    let mut open = t.inspector;
+    let mut close = false;
     egui::Panel::right(Id::unique(("inspector", t.id)))
         .resizable(true)
         .default_size(tk::PANE_W)
@@ -1147,11 +1199,30 @@ fn inspector(
                 .fill(ui.visuals().panel_fill)
                 .inner_margin(tk::margin_pane()),
         )
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new(tr!("insp.title"))
-                    .strong()
-                    .size(tk::TEXT_BODY),
+        .show_collapsible(ui, &mut open, |ui| {
+            // pane title row: 30 high, title (body strong), × at the end
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), tk::CONTROL_H),
+                egui::Layout::right_to_left(Align::Center),
+                |ui| {
+                    if icons::button(
+                        ui,
+                        Icon::Close,
+                        &format!("{} (Alt+P)", tr!("find.close")),
+                        false,
+                    )
+                    .clicked()
+                    {
+                        close = true;
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                        ui.label(
+                            RichText::new(tr!("insp.title"))
+                                .strong()
+                                .size(tk::TEXT_BODY),
+                        );
+                    });
+                },
             );
             ui.add_space(tk::SPACE_8);
             let Some(p) = t.shown.clone() else {
@@ -1263,5 +1334,9 @@ fn inspector(
                     }
                 });
         });
+    if close || open != t.inspector {
+        // × in the pane, or its edge dragged closed: as the toolbar button
+        out.acts.push(Action::ToggleInspector);
+    }
     let _ = Rect::NOTHING;
 }

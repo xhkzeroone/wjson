@@ -737,11 +737,8 @@ impl Ed {
         let c = w11ui::tokens::colors(ui.visuals());
         painter.rect_filled(rect, 0.0, look.bg);
         let dark = w11ui::colortheme::is_dark(look.bg);
-        let sel_col = if dark {
-            Color32::from_rgba_unmultiplied(0x26, 0x4f, 0x78, 255)
-        } else {
-            Color32::from_rgb(0xad, 0xd6, 0xff)
-        };
+        // selected text: accent_tint (translucent, so it works on any background colour chosen)
+        let sel_col = c.accent_tint;
         let cur_line_col = if dark {
             Color32::from_white_alpha(10)
         } else {

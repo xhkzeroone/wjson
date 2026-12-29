@@ -1892,8 +1892,7 @@ impl App {
                         ui.add(egui::Label::new(small(l)).truncate());
                     }
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add(egui::Label::new(small(format!("{zoom}%"))).sense(Sense::click()))
+                        if crate::widgets::status_item(ui, small(format!("{zoom}%")))
                             .on_hover_text(tr!("act.zoom_reset"))
                             .clicked()
                         {
@@ -1954,34 +1953,23 @@ impl App {
                     if let Some(l) = toast {
                         ui.add(egui::Label::new(small(l)).truncate());
                     } else if let Some(e) = err {
-                        let r = ui
-                            .add(
-                                egui::Label::new(small(e).color(c.danger))
-                                    .truncate()
-                                    .sense(Sense::click()),
-                            )
+                        let r = crate::widgets::status_item(ui, small(e).color(c.danger))
                             .on_hover_text(tr!("act.goto_error_tip"));
                         if r.clicked() {
                             act.push(Action::GotoError);
                         }
                     } else if let Some(l) = loading {
-                        ui.add(egui::Spinner::new().size(12.0));
+                        ui.add(egui::Spinner::new().size(tk::ICON_SM));
                         ui.label(small(l));
                     } else if let Some(p) = path {
-                        let r = ui
-                            .add(
-                                egui::Label::new(small(p.clone()).monospace())
-                                    .truncate()
-                                    .sense(Sense::click()),
-                            )
+                        let r = crate::widgets::status_item(ui, small(p.clone()).monospace())
                             .on_hover_text(tr!("status.copy_path_tip"));
                         if r.clicked() {
                             act.push(Action::CopyPath);
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add(egui::Label::new(small(format!("{zoom}%"))).sense(Sense::click()))
+                        if crate::widgets::status_item(ui, small(format!("{zoom}%")))
                             .on_hover_text(tr!("act.zoom_reset"))
                             .clicked()
                         {
@@ -2028,7 +2016,7 @@ impl App {
                             if let Some((col, _)) = &color {
                                 rt = rt.color(*col);
                             }
-                            let r = ui.add(egui::Label::new(rt).sense(Sense::click()));
+                            let r = crate::widgets::status_item(ui, rt);
                             let r = match &color {
                                 Some((_, tip)) => r.on_hover_text(tip),
                                 None => r,
@@ -2101,7 +2089,8 @@ impl App {
                             .strong(),
                     );
                     ui.label(
-                        RichText::new(tr!("welcome.tagline")).color(ui.visuals().weak_text_color()),
+                        RichText::new(tr!("welcome.tagline"))
+                            .color(tk::colors(ui.visuals()).text_secondary),
                     );
                     ui.add_space(tk::SPACE_24);
                     let bw = 170.0;
@@ -2147,62 +2136,91 @@ impl App {
                     });
                     ui.add_space(tk::SPACE_32);
                     let w = ui.available_width().min(560.0);
-                    ui.allocate_ui(vec2(w, 0.0), |ui| {
-                        ui.set_width(w);
-                        ui.label(RichText::new(tr!("welcome.recent")).strong());
-                        ui.add_space(4.0);
-                        if recent.is_empty() {
-                            ui.label(
-                                RichText::new(tr!("welcome.no_recent"))
-                                    .color(ui.visuals().weak_text_color()),
-                            );
-                        }
-                        for p in &recent {
-                            let name = p
-                                .file_name()
-                                .map(|n| n.to_string_lossy().into_owned())
-                                .unwrap_or_default();
-                            let dir = p.parent().map(tilde).unwrap_or_default();
-                            let (rect, resp) =
-                                ui.allocate_exact_size(vec2(w, tk::ROW_2LINE_H), Sense::click());
-                            if let Some(f) = icons::subtle_fill(ui, &resp, false) {
-                                ui.painter().rect_filled(rect, tk::RADIUS_MD, f);
-                            }
-                            let v = ui.visuals();
-                            let ir = Rect::from_min_size(
-                                egui::pos2(rect.min.x + tk::SPACE_12, rect.center().y - 12.0),
-                                vec2(tk::ICON_LG, tk::ICON_LG),
-                            );
-                            let ext = p
-                                .extension()
-                                .map(|e| e.to_string_lossy().into_owned())
-                                .unwrap_or_else(|| "json".into());
-                            icons::file(ui, ir, icons::FileKind::Code, &ext);
-                            let exists = p.exists();
-                            let col = if exists {
-                                v.text_color()
-                            } else {
-                                v.weak_text_color()
-                            };
+                    ui.allocate_ui_with_layout(
+                        vec2(w, 0.0),
+                        egui::Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(w);
+                            // group title of a list: row 28, text_secondary, left on the list's edge
+                            let c = tk::colors(ui.visuals());
+                            let (hr, _) =
+                                ui.allocate_exact_size(vec2(w, tk::ROW_H), Sense::hover());
                             ui.painter().text(
-                                egui::pos2(ir.max.x + 12.0, rect.min.y + 6.0),
-                                egui::Align2::LEFT_TOP,
-                                name,
+                                egui::pos2(hr.min.x + tk::SPACE_8, hr.center().y),
+                                egui::Align2::LEFT_CENTER,
+                                tr!("welcome.recent"),
                                 FontId::proportional(tk::TEXT_BODY),
-                                col,
+                                c.text_secondary,
                             );
-                            ui.painter().text(
-                                egui::pos2(ir.max.x + 12.0, rect.max.y - 6.0),
-                                egui::Align2::LEFT_BOTTOM,
-                                dir,
-                                FontId::proportional(tk::TEXT_SMALL),
-                                tk::colors(v).text_secondary,
-                            );
-                            if resp.clicked() {
-                                open = Some(p.clone());
+                            if recent.is_empty() {
+                                let (r, _) =
+                                    ui.allocate_exact_size(vec2(w, tk::ROW_H), Sense::hover());
+                                ui.painter().text(
+                                    egui::pos2(r.min.x + tk::SPACE_8, r.center().y),
+                                    egui::Align2::LEFT_CENTER,
+                                    tr!("welcome.no_recent"),
+                                    FontId::proportional(tk::TEXT_BODY),
+                                    c.text_secondary,
+                                );
                             }
-                        }
-                    });
+                            for p in &recent {
+                                let name = p
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().into_owned())
+                                    .unwrap_or_default();
+                                let dir = p.parent().map(tilde).unwrap_or_default();
+                                let (rect, resp) = ui
+                                    .allocate_exact_size(vec2(w, tk::ROW_2LINE_H), Sense::click());
+                                if let Some(f) = icons::subtle_fill(ui, &resp, false) {
+                                    ui.painter().rect_filled(
+                                        tk::row_fill_rect(rect),
+                                        tk::RADIUS_MD,
+                                        f,
+                                    );
+                                }
+                                if resp.has_focus() {
+                                    tk::paint_focus(ui, tk::row_fill_rect(rect), tk::RADIUS_MD);
+                                }
+                                let v = ui.visuals();
+                                // ListRow: padding 8, icon → text 8
+                                let ir = Rect::from_min_size(
+                                    egui::pos2(
+                                        rect.min.x + tk::SPACE_8,
+                                        rect.center().y - tk::ICON_LG / 2.0,
+                                    ),
+                                    vec2(tk::ICON_LG, tk::ICON_LG),
+                                );
+                                let ext = p
+                                    .extension()
+                                    .map(|e| e.to_string_lossy().into_owned())
+                                    .unwrap_or_else(|| "json".into());
+                                icons::file(ui, ir, icons::FileKind::Code, &ext);
+                                let exists = p.exists();
+                                let col = if exists {
+                                    v.text_color()
+                                } else {
+                                    v.weak_text_color()
+                                };
+                                ui.painter().text(
+                                    egui::pos2(ir.max.x + tk::SPACE_8, rect.center().y),
+                                    egui::Align2::LEFT_BOTTOM,
+                                    name,
+                                    FontId::proportional(tk::TEXT_BODY),
+                                    col,
+                                );
+                                ui.painter().text(
+                                    egui::pos2(ir.max.x + tk::SPACE_8, rect.center().y + 1.0),
+                                    egui::Align2::LEFT_TOP,
+                                    dir,
+                                    FontId::proportional(tk::TEXT_SMALL),
+                                    tk::colors(v).text_secondary,
+                                );
+                                if resp.clicked() {
+                                    open = Some(p.clone());
+                                }
+                            }
+                        },
+                    );
                 });
             });
         if let Some(p) = open {
@@ -2338,27 +2356,34 @@ impl App {
                 &tr!("about.title"),
                 [420.0, 300.0],
                 |ui| {
+                    // About: logo 72, name (display), version text_secondary, description, link; centred
+                    let c = tk::colors(ui.visuals());
                     ui.vertical_centered(|ui| {
-                        ui.add_space(10.0);
                         ui.add(
                             egui::Image::new(egui::include_image!("../assets/wjson.svg"))
                                 .fit_to_exact_size(vec2(tk::ICON_HERO, tk::ICON_HERO)),
                         );
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(tr!("app.name")).size(tk::TEXT_TITLE).strong());
-                        ui.label(tr!("about.version", v = env!("CARGO_PKG_VERSION")));
-                        ui.add_space(6.0);
+                        ui.add_space(tk::SPACE_8);
+                        ui.label(
+                            RichText::new(tr!("app.name"))
+                                .size(tk::TEXT_DISPLAY)
+                                .strong(),
+                        );
+                        ui.label(
+                            RichText::new(tr!("about.version", v = env!("CARGO_PKG_VERSION")))
+                                .color(c.text_secondary),
+                        );
+                        ui.add_space(tk::SPACE_8);
                         ui.label(tr!("about.desc"));
-                        ui.add_space(6.0);
+                        ui.add_space(tk::SPACE_4);
                         ui.hyperlink_to(
                             "github.com/xhkzeroone/wjson",
                             env!("CARGO_PKG_REPOSITORY"),
                         );
-                        ui.add_space(4.0);
                         ui.label(
                             RichText::new(tr!("about.license"))
-                                .small()
-                                .color(ui.visuals().weak_text_color()),
+                                .size(tk::TEXT_SMALL)
+                                .color(c.text_secondary),
                         );
                     });
                 },
@@ -2376,19 +2401,22 @@ impl App {
                 &tr!("app.name"),
                 [tk::DIALOG_W, 170.0],
                 |ui| {
-                    ui.horizontal_top(|ui| {
-                        ui.spacing_mut().item_spacing.x = tk::SPACE_12;
-                        let (r, _) =
-                            ui.allocate_exact_size(vec2(tk::ICON_XL, tk::ICON_XL), Sense::hover());
-                        icons::paint(ui.painter(), r, Icon::Info, tk::colors(ui.visuals()).danger);
-                        ui.add(egui::Label::new(e.as_str()).wrap());
-                    });
-                    w11ui::chrome::dialog_buttons(ui, |ui| {
-                        let b = ui.add(w11ui::button::accent(tr!("dlg.ok")).dialog());
-                        if b.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                            ok = true;
-                        }
-                    });
+                    w11ui::chrome::dialog_body(
+                        ui,
+                        |ui| {
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = tk::SPACE_12;
+                                crate::widgets::dialog_icon(ui, true);
+                                ui.add(egui::Label::new(e.as_str()).wrap());
+                            });
+                        },
+                        |ui| {
+                            let b = ui.add(w11ui::button::accent(tr!("dlg.ok")).dialog());
+                            if b.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                                ok = true;
+                            }
+                        },
+                    );
                 },
             );
             if ok || !open {
@@ -2437,31 +2465,43 @@ impl App {
                 &tr!("app.name"),
                 [tk::DIALOG_W, h],
                 |ui| {
-                    ui.label(
-                        RichText::new(tr!("unsaved.title"))
-                            .size(tk::TEXT_SUBTITLE)
-                            .strong(),
+                    w11ui::chrome::dialog_body(
+                        ui,
+                        |ui| {
+                            // icon 32 · 12 · question (subtitle) + explanation
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = tk::SPACE_12;
+                                crate::widgets::dialog_icon(ui, false);
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        RichText::new(tr!("unsaved.title"))
+                                            .size(tk::TEXT_SUBTITLE)
+                                            .strong(),
+                                    );
+                                    ui.add_space(tk::SPACE_4);
+                                    ui.add(egui::Label::new(&text).wrap());
+                                });
+                            });
+                        },
+                        |ui| {
+                            if ui
+                                .add(w11ui::button::standard(tr!("dlg.cancel")).dialog())
+                                .clicked()
+                            {
+                                answer = Some(2);
+                            }
+                            if ui
+                                .add(w11ui::button::standard(tr!("unsaved.dont_save")).dialog())
+                                .clicked()
+                            {
+                                answer = Some(1);
+                            }
+                            let b = w11ui::button::accent(tr!("unsaved.save")).dialog();
+                            if ui.add(b).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                                answer = Some(0);
+                            }
+                        },
                     );
-                    ui.add_space(tk::SPACE_4);
-                    ui.label(&text);
-                    w11ui::chrome::dialog_buttons(ui, |ui| {
-                        if ui
-                            .add(w11ui::button::standard(tr!("dlg.cancel")).dialog())
-                            .clicked()
-                        {
-                            answer = Some(2);
-                        }
-                        if ui
-                            .add(w11ui::button::standard(tr!("unsaved.dont_save")).dialog())
-                            .clicked()
-                        {
-                            answer = Some(1);
-                        }
-                        let b = w11ui::button::accent(tr!("unsaved.save")).dialog();
-                        if ui.add(b).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                            answer = Some(0);
-                        }
-                    });
                 },
             );
             if !open {
@@ -2508,126 +2548,145 @@ impl App {
             &tr!("act.font_colors"),
             [tk::DIALOG_LARGE_W, 560.0],
             |ui| {
-                let list_h = 150.0;
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = tk::SPACE_16;
-                    let fam_w = 360.0;
-                    ui.allocate_ui(vec2(fam_w, list_h + 70.0), |ui| {
-                        ui.set_width(fam_w);
-                        ui.vertical(|ui| {
-                            ui.label(tr!("font.family"));
-                            ui.add(
-                                egui::TextEdit::singleline(&mut dlg.filter)
-                                    .hint_text(tr!("font.filter"))
-                                    .desired_width(fam_w),
-                            );
-                            egui::ScrollArea::vertical()
-                                .id_salt("families")
-                                .auto_shrink([false, false])
-                                .max_height(list_h)
-                                .show(ui, |ui| {
-                                    if w11ui::check::option(
-                                        ui,
-                                        dlg.family.is_empty(),
-                                        tr!("font.system_mono"),
-                                    )
-                                    .clicked()
-                                    {
-                                        dlg.family.clear();
-                                    }
-                                    let f = dlg.filter.to_lowercase();
-                                    for fam in dlg
-                                        .families
-                                        .iter()
-                                        .filter(|x| f.is_empty() || x.to_lowercase().contains(&f))
-                                    {
-                                        if w11ui::check::option(ui, dlg.family == *fam, fam)
+                w11ui::chrome::dialog_body(
+                    ui,
+                    |ui| {
+                        let list_h = 150.0;
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = tk::SPACE_16;
+                            let fam_w = 360.0;
+                            ui.allocate_ui(vec2(fam_w, list_h + 70.0), |ui| {
+                                ui.set_width(fam_w);
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        RichText::new(tr!("font.family"))
+                                            .size(tk::TEXT_SMALL)
+                                            .color(tk::colors(ui.visuals()).text_secondary),
+                                    );
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut dlg.filter)
+                                            .hint_text(tr!("font.filter"))
+                                            .desired_width(fam_w),
+                                    );
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("families")
+                                        .auto_shrink([false, false])
+                                        .max_height(list_h)
+                                        .show(ui, |ui| {
+                                            if w11ui::check::option(
+                                                ui,
+                                                dlg.family.is_empty(),
+                                                tr!("font.system_mono"),
+                                            )
                                             .clicked()
-                                        {
-                                            dlg.family = fam.clone();
-                                        }
-                                    }
+                                            {
+                                                dlg.family.clear();
+                                            }
+                                            let f = dlg.filter.to_lowercase();
+                                            for fam in dlg.families.iter().filter(|x| {
+                                                f.is_empty() || x.to_lowercase().contains(&f)
+                                            }) {
+                                                if w11ui::check::option(ui, dlg.family == *fam, fam)
+                                                    .clicked()
+                                                {
+                                                    dlg.family = fam.clone();
+                                                }
+                                            }
+                                        });
                                 });
-                        });
-                    });
-                    ui.allocate_ui(vec2(120.0, list_h + 70.0), |ui| {
-                        ui.set_width(120.0);
-                        ui.vertical(|ui| {
-                            ui.label(tr!("font.size"));
-                            egui::ScrollArea::vertical()
-                                .id_salt("sizes")
-                                .auto_shrink([false, false])
-                                .max_height(list_h + 34.0)
-                                .show(ui, |ui| {
-                                    for s in [
-                                        9.0, 10.0, 11.0, 12.0, 12.5, 13.0, 14.0, 15.0, 16.0, 18.0,
-                                        20.0, 24.0,
-                                    ] {
-                                        if w11ui::check::option(ui, dlg.size == s, format!("{s}"))
-                                            .clicked()
-                                        {
-                                            dlg.size = s;
-                                        }
-                                    }
+                            });
+                            ui.allocate_ui(vec2(120.0, list_h + 70.0), |ui| {
+                                ui.set_width(120.0);
+                                ui.vertical(|ui| {
+                                    ui.label(
+                                        RichText::new(tr!("font.size"))
+                                            .size(tk::TEXT_SMALL)
+                                            .color(tk::colors(ui.visuals()).text_secondary),
+                                    );
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("sizes")
+                                        .auto_shrink([false, false])
+                                        .max_height(list_h + 34.0)
+                                        .show(ui, |ui| {
+                                            for s in [
+                                                9.0, 10.0, 11.0, 12.0, 12.5, 13.0, 14.0, 15.0,
+                                                16.0, 18.0, 20.0, 24.0,
+                                            ] {
+                                                if w11ui::check::option(
+                                                    ui,
+                                                    dlg.size == s,
+                                                    format!("{s}"),
+                                                )
+                                                .clicked()
+                                                {
+                                                    dlg.size = s;
+                                                }
+                                            }
+                                        });
                                 });
+                            });
                         });
-                    });
-                });
-                ui.add_space(tk::SPACE_16);
-                ui.label(tr!("colors.title"));
-                ui.add_space(tk::SPACE_4);
-                w11ui::colortheme::picker(ui, &mut dlg.bg, &mut dlg.fg, dbg, dfg);
-                ui.add_space(tk::SPACE_12);
-                let (bg, fg) = w11ui::colortheme::resolve(dlg.bg, dlg.fg, dbg, dfg);
-                let pal = if dlg.bg.is_some() {
-                    Palette::for_bg(bg)
-                } else {
-                    Palette::new(v.dark_mode)
-                };
-                let fam = if dlg.family.is_empty() {
-                    FontFamily::Monospace
-                } else {
-                    FontFamily::Name(dlg.family.as_str().into())
-                };
-                let fam = if ui.ctx().fonts(|f| f.families().contains(&fam)) {
-                    fam
-                } else {
-                    FontFamily::Monospace
-                };
-                egui::Frame::new()
-                    .fill(bg)
-                    .stroke(egui::Stroke::new(
-                        1.0,
-                        tk::colors(ui.visuals()).stroke_hairline,
-                    ))
-                    .corner_radius(tk::RADIUS_MD)
-                    .inner_margin(egui::Margin::same(12))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.set_height(48.0);
-                        let job = w11ui::json::highlight::layout_job(
-                            &tr!("font.preview"),
-                            FontId::new(dlg.size, fam),
-                            &pal,
+                        ui.add_space(tk::SPACE_16);
+                        ui.label(
+                            RichText::new(tr!("colors.title"))
+                                .size(tk::TEXT_SMALL)
+                                .color(tk::colors(ui.visuals()).text_secondary),
                         );
-                        let g = ui.fonts_mut(|f| f.layout_job(job));
-                        let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
-                        ui.painter().galley(r.min, g, fg);
-                    });
-                w11ui::chrome::dialog_buttons(ui, |ui| {
-                    if ui
-                        .add(w11ui::button::standard(tr!("dlg.cancel")).dialog())
-                        .clicked()
-                    {
-                        cancel = true;
-                    }
-                    if ui
-                        .add(w11ui::button::accent(tr!("dlg.ok")).dialog())
-                        .clicked()
-                    {
-                        apply = true;
-                    }
-                });
+                        ui.add_space(tk::SPACE_4);
+                        w11ui::colortheme::picker(ui, &mut dlg.bg, &mut dlg.fg, dbg, dfg);
+                        ui.add_space(tk::SPACE_12);
+                        let (bg, fg) = w11ui::colortheme::resolve(dlg.bg, dlg.fg, dbg, dfg);
+                        let pal = if dlg.bg.is_some() {
+                            Palette::for_bg(bg)
+                        } else {
+                            Palette::new(v.dark_mode)
+                        };
+                        let fam = if dlg.family.is_empty() {
+                            FontFamily::Monospace
+                        } else {
+                            FontFamily::Name(dlg.family.as_str().into())
+                        };
+                        let fam = if ui.ctx().fonts(|f| f.families().contains(&fam)) {
+                            fam
+                        } else {
+                            FontFamily::Monospace
+                        };
+                        egui::Frame::new()
+                            .fill(bg)
+                            .stroke(egui::Stroke::new(
+                                1.0,
+                                tk::colors(ui.visuals()).stroke_hairline,
+                            ))
+                            .corner_radius(tk::RADIUS_MD)
+                            .inner_margin(egui::Margin::same(12))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.set_height(48.0);
+                                let job = w11ui::json::highlight::layout_job(
+                                    &tr!("font.preview"),
+                                    FontId::new(dlg.size, fam),
+                                    &pal,
+                                );
+                                let g = ui.fonts_mut(|f| f.layout_job(job));
+                                let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
+                                ui.painter().galley(r.min, g, fg);
+                            });
+                    },
+                    |ui| {
+                        if ui
+                            .add(w11ui::button::standard(tr!("dlg.cancel")).dialog())
+                            .clicked()
+                        {
+                            cancel = true;
+                        }
+                        if ui
+                            .add(w11ui::button::accent(tr!("dlg.ok")).dialog())
+                            .clicked()
+                        {
+                            apply = true;
+                        }
+                    },
+                );
             },
         );
         // phông đang xem thử: nạp sẵn

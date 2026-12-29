@@ -255,11 +255,11 @@ fn inputs(
     let ctx = ui.ctx().clone();
     // dưới cùng: So sánh (Accent), Đổi bên, Xem kết quả
     egui::Panel::bottom(Id::unique(("cmp_buttons", t.id)))
-        .exact_size(tk::TOOLBAR_H + 16.0)
+        .exact_size(tk::CONTROL_H + 2.0 * tk::INSET_PANE as f32)
         .frame(
             egui::Frame::new()
                 .fill(ui.visuals().panel_fill)
-                .inner_margin(egui::Margin::symmetric(12, 8)),
+                .inner_margin(tk::margin_pane()),
         )
         .show(ui, |ui| {
             ui.horizontal_centered(|ui| {
@@ -269,7 +269,7 @@ fn inputs(
                 let b = ui
                     .add_enabled(
                         ready,
-                        w11ui::button::accent(tr!("cmp.run")).min_width(120.0),
+                        w11ui::button::accent(tr!("cmp.run")).min_width(tk::BUTTON_MIN_W),
                     )
                     .on_hover_text(tr!("cmp.run_tip"));
                 if b.clicked() {
@@ -283,7 +283,7 @@ fn inputs(
                     t.editing = false;
                 }
                 if t.busy() {
-                    ui.add(egui::Spinner::new().size(16.0));
+                    ui.add(egui::Spinner::new().size(tk::ICON_SM));
                 }
             });
         });
@@ -291,11 +291,11 @@ fn inputs(
     egui::Panel::left(Id::unique(("cmp_left", t.id)))
         .resizable(false)
         .exact_size((w / 2.0).floor())
+        // two halves, 12 apart (6 + 6), pane inset 12 elsewhere
         .frame(egui::Frame::new().inner_margin(egui::Margin {
-            left: 12,
             right: 6,
-            top: 8,
-            bottom: 8,
+            bottom: 0,
+            ..tk::margin_pane()
         }))
         .show(ui, |ui| {
             input_ui(ui, t.id, false, &mut t.left, font, pal, bg, req)
@@ -303,9 +303,8 @@ fn inputs(
     egui::CentralPanel::default()
         .frame(egui::Frame::new().inner_margin(egui::Margin {
             left: 6,
-            right: 12,
-            top: 8,
-            bottom: 8,
+            bottom: 0,
+            ..tk::margin_pane()
         }))
         .show(ui, |ui| {
             input_ui(ui, t.id, true, &mut t.right, font, pal, bg, req)
@@ -455,12 +454,13 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
     // dải tóm tắt
     let mut refold = false;
     let mut step: Option<bool> = None;
+    // a bar like the toolbar: 36 high, 12 at both ends
     egui::Panel::top(Id::unique(("cmp_summary", t.id)))
-        .exact_size(tk::TOOLBAR_H + 4.0)
+        .exact_size(tk::TOOLBAR_H)
         .frame(
             egui::Frame::new()
                 .fill(v.panel_fill)
-                .inner_margin(egui::Margin::symmetric(12, 4)),
+                .inner_margin(tk::margin_bar_single()),
         )
         .show_separator_line(true)
         .show(ui, |ui| {
@@ -507,6 +507,10 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
                     }
                     ui.spacing_mut().item_spacing.x = tk::SPACE_2;
                     if !equal {
+                        // two groups: a 1 × 16 line with 6 on each side
+                        ui.add_space(tk::SPACE_4);
+                        tk::vsep(ui);
+                        ui.add_space(tk::SPACE_4);
                         if icons::button(ui, Icon::Down, &tr!("cmp.next"), false).clicked() {
                             step = Some(true);
                         }
@@ -533,19 +537,27 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
     if !o.cmp.changes.is_empty() {
         egui::Panel::right(Id::unique(("cmp_list", t.id)))
             .resizable(true)
-            .default_size(300.0)
-            .size_range(200.0..=520.0)
+            .default_size(tk::PANE_W)
+            .size_range(tk::PANE_RANGE)
             .frame(
                 egui::Frame::new()
                     .fill(v.panel_fill)
-                    .inner_margin(tk::margin_sidebar()),
+                    .inner_margin(tk::margin_pane()),
             )
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add_space(tk::SPACE_12);
-                    ui.label(RichText::new(tr!("cmp.list", n = o.cmp.changes.len())).strong());
-                });
-                ui.add_space(tk::SPACE_4);
+                // pane title row: 30, body strong
+                ui.allocate_ui_with_layout(
+                    vec2(ui.available_width(), tk::CONTROL_H),
+                    egui::Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.label(
+                            RichText::new(tr!("cmp.list", n = o.cmp.changes.len()))
+                                .strong()
+                                .size(tk::TEXT_BODY),
+                        );
+                    },
+                );
+                ui.add_space(tk::SPACE_8);
                 let row_h = tk::ROW_H;
                 egui::ScrollArea::vertical()
                     .id_salt(("cmp_list_scroll", t.id))
@@ -558,7 +570,8 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
                                 ui.allocate_exact_size(vec2(w, row_h), Sense::click());
                             let sel = t.current == Some(k);
                             if let Some(f) = icons::subtle_fill(ui, &resp, sel) {
-                                ui.painter().rect_filled(rect, tk::RADIUS_MD, f);
+                                ui.painter()
+                                    .rect_filled(tk::row_fill_rect(rect), tk::RADIUS_MD, f);
                             }
                             if sel {
                                 tk::paint_selection_pill(ui, rect);
