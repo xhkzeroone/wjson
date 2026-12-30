@@ -142,7 +142,7 @@ fn content(
                 .default_size((w / 2.0).floor())
                 .size_range((w * 0.2).max(200.0)..=(w * 0.8).max(220.0))
                 .frame(egui::Frame::new().fill(bg))
-                .show(ui, |ui| text(ui, t, font, pal, bg, fg, out));
+                .show(ui, |ui| w11ui::chrome::contain(ui, |ui| text(ui, t, font, pal, bg, fg, out)));
             tree(ui, t, font, pal, out);
         }
     }
@@ -797,6 +797,7 @@ fn query_pane(
                 .inner_margin(tk::margin_pane()),
         )
         .show(ui, |ui| {
+            let ui = &mut w11ui::chrome::contained(ui); // chỉ người dùng đổi cỡ panel
             // right part first (Mục Khoảng cách §5), the input takes what is left
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), tk::CONTROL_H),
@@ -1105,6 +1106,7 @@ fn inspector(
                 .inner_margin(tk::margin_pane()),
         )
         .show_collapsible(ui, &mut open, |ui| {
+            let ui = &mut w11ui::chrome::contained(ui); // chỉ người dùng đổi cỡ panel
             // pane title row: 30 high, title (body strong), × at the end
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), tk::CONTROL_H),

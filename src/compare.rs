@@ -545,6 +545,7 @@ fn result(ui: &mut Ui, t: &mut CompareTab, font: &FontId, pal: &Palette, bg: Col
                     .inner_margin(tk::margin_pane()),
             )
             .show(ui, |ui| {
+                let ui = &mut w11ui::chrome::contained(ui); // chỉ người dùng đổi cỡ panel
                 // pane title row: 30, body strong
                 ui.allocate_ui_with_layout(
                     vec2(ui.available_width(), tk::CONTROL_H),
