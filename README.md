@@ -33,7 +33,7 @@ In an existing clone, `git submodule update --init` fetches `w11ui/`.
 
 Command line: `wjson [FILE]…` opens each file in a tab; `wjson --compare A B` (or `-d`) opens a
 comparison. When a window is already open, files go to it as new tabs (single instance, through
-`w11ui::instance`). `wjson --new-window` always opens a new window. `install.sh` offers wjson for
+`w11ui::instance`). That window is brought to the front; when it cannot be (on Wayland, started without an activation token, e.g. from a terminal), a new window opens instead. `wjson --new-window` always opens a new window. `install.sh` offers wjson for
 `application/json`, JSON Lines and JSON5 in *Open with*, but does not make it the default app.
 
 ## Features
