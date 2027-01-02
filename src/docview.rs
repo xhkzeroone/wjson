@@ -50,6 +50,7 @@ impl App {
         let Some(Tab::Doc(t)) = self.tabs.get_mut(i) else {
             return;
         };
+        t.ed.minimap = self.settings.minimap;
         let mut out = Out::default();
         content(ui, t, &font, &pal, bg, fg, &mut out);
         // sau khi vẽ

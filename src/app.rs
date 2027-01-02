@@ -1241,6 +1241,10 @@ impl App {
                 };
                 self.settings.remember(|s| s.status_bar = v);
             }
+            ToggleMinimap => {
+                let v = !self.settings.minimap;
+                self.settings.remember(|s| s.minimap = v);
+            }
             ZoomIn => self.set_zoom(settings::zoom_step(self.cur_zoom(), true)),
             ZoomOut => self.set_zoom(settings::zoom_step(self.cur_zoom(), false)),
             ZoomReset => self.set_zoom(100),
@@ -1404,6 +1408,7 @@ impl App {
                 Some(Tab::Compare(t)) => t.status_bar,
                 _ => self.settings.status_bar,
             },
+            minimap: self.settings.minimap,
             has_path: t.is_some_and(|t| t.path().is_some()),
             can_undo: t.is_some_and(|t| t.doc.can_undo()),
             can_redo: t.is_some_and(|t| t.doc.can_redo()),

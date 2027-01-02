@@ -88,6 +88,9 @@ pub struct Ed {
     pub user_moved: bool,
     view_rows: usize,
     pub rect: Rect,
+    /// Show the minimap (View › Minimap, set by the app each frame).
+    pub minimap: bool,
+    map_drag: w11ui::minimap::Drag,
 }
 
 impl Default for Ed {
@@ -109,6 +112,8 @@ impl Default for Ed {
             user_moved: false,
             view_rows: 0,
             rect: Rect::NOTHING,
+            minimap: false,
+            map_drag: Default::default(),
         }
     }
 }
@@ -541,8 +546,18 @@ impl Ed {
         } else {
             8.0 + fold_w
         };
+        // the minimap between the text and the scroll bar (not when the editor is too narrow)
+        let map_w = if self.minimap && rect.width() > gutter + 300.0 {
+            w11ui::minimap::WIDTH + 4.0
+        } else {
+            0.0
+        };
         let text_rect = Rect::from_min_max(
             pos2(rect.left() + gutter, rect.top()),
+            pos2(rect.right() - SCROLLBAR - map_w, rect.bottom() - SCROLLBAR),
+        );
+        let map_rect = Rect::from_min_max(
+            pos2(rect.right() - SCROLLBAR - w11ui::minimap::WIDTH, rect.top()),
             pos2(rect.right() - SCROLLBAR, rect.bottom() - SCROLLBAR),
         );
         let view_w = text_rect.width().max(10.0);
@@ -602,7 +617,9 @@ impl Ed {
                     && self.drag == Drag::None
                     && ui.input(|i| i.pointer.primary_pressed())
         }) {
-            if vbar.contains(p) {
+            if map_w > 0.0 && map_rect.contains(p) {
+                // the minimap's
+            } else if vbar.contains(p) {
                 self.drag = Drag::VBar(p.y);
             } else if hbar.contains(p) && content_w > view_w {
                 self.drag = Drag::HBar(p.x);
@@ -937,6 +954,25 @@ impl Ed {
         }
         if ui.rect_contains_pointer(text_rect) {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+        }
+
+        // minimap
+        if map_w > 0.0 {
+            let marks = [
+                c.warning.gamma_multiply(0.6),
+                c.warning,
+                c.danger,
+                c.warning.gamma_multiply(0.8),
+            ];
+            let src = MapSrc { ed: self, doc, look, rows, marks };
+            let view = w11ui::minimap::View { first: self.top as f32, count: self.view_rows as f32 };
+            let mut drag = self.map_drag;
+            let go = w11ui::minimap::show(ui, map_rect, &src, &view, &mut drag, look.fg, look.bg);
+            self.map_drag = drag;
+            if let Some(r) = go {
+                self.top = (r as f64).clamp(0.0, max_top);
+                ui.ctx().request_repaint();
+            }
         }
 
         // thanh cuộn
@@ -1368,5 +1404,68 @@ mod tests {
         // sửa dòng đầu khối: khối mở ra
         e.on_lines_changed(13, 0, 0);
         assert_eq!(e.folded.len(), 1);
+    }
+}
+
+/// The rows of the editor (folded blocks left out) for the minimap: text, colors, marks.
+struct MapSrc<'a> {
+    ed: &'a Ed,
+    doc: &'a Document,
+    look: &'a Look<'a>,
+    rows: usize,
+    /// Colors of the marks: hit, current hit, error, warning.
+    marks: [Color32; 4],
+}
+
+impl MapSrc<'_> {
+    /// Bytes of row `i` that can show in the minimap (the first few hundred).
+    fn range(&self, i: usize) -> Range<usize> {
+        let r = self.doc.line_range(self.ed.row_line(i));
+        let t = &self.doc.text;
+        let mut e = r.end.min(r.start + 4 * w11ui::minimap::WIDTH as usize);
+        while !t.is_char_boundary(e) {
+            e -= 1;
+        }
+        if t.as_bytes().get(e.wrapping_sub(1)) == Some(&b'\r') && e > r.start {
+            e -= 1;
+        }
+        r.start..e
+    }
+}
+
+impl w11ui::minimap::Lines for MapSrc<'_> {
+    fn total(&self) -> usize {
+        self.rows
+    }
+    fn line(&self, i: usize) -> Option<&str> {
+        (i < self.rows).then(|| &self.doc.text[self.range(i)])
+    }
+    fn colors(&self, _: usize, t: &str, out: &mut Vec<(Range<usize>, Color32)>) {
+        let mut toks = vec![];
+        highlight::tokens(t, State::Normal, &mut toks);
+        out.extend(
+            toks.into_iter()
+                .filter(|(_, k)| *k != Tok::Punct && *k != Tok::Space)
+                .map(|(r, k)| (r, self.look.pal.of(k))),
+        );
+    }
+    fn blocks(&self, i: usize, t: &str, out: &mut Vec<(Range<usize>, Color32)>) {
+        let r = self.range(i);
+        let marks = self.look.marks;
+        let from = marks.partition_point(|m| m.range.end <= r.start);
+        for m in &marks[from..] {
+            if m.range.start > r.end {
+                break;
+            }
+            let col = self.marks[match m.kind {
+                MarkKind::Hit => 0,
+                MarkKind::Current => 1,
+                MarkKind::Error => 2,
+                MarkKind::Warning => 3,
+            }];
+            let a = m.range.start.max(r.start) - r.start;
+            let b = (m.range.end.min(r.end) - r.start).max(a + 1).min(t.len().max(a + 1));
+            out.push((a..b, col));
+        }
     }
 }

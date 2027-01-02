@@ -28,6 +28,8 @@ pub struct Settings {
     pub mode: Mode,
     pub indent: Indent,
     pub status_bar: bool,
+    /// The minimap beside the text's scroll bar.
+    pub minimap: bool,
     pub inspector: bool,
     pub zoom: u32,
     /// Mở sẵn tới độ sâu này khi mở tệp.
@@ -46,6 +48,7 @@ impl Default for Settings {
             mode: Mode::Tree,
             indent: Indent::Two,
             status_bar: true,
+            minimap: false,
             inspector: false,
             zoom: 100,
             open_depth: 2,

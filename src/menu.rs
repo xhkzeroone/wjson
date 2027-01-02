@@ -57,6 +57,7 @@ pub enum Action {
     ToggleQuery,
     ToggleInspector,
     ToggleStatusBar,
+    ToggleMinimap,
     ZoomIn,
     ZoomOut,
     ZoomReset,
@@ -79,6 +80,7 @@ pub struct MenuState {
     pub query: bool,
     pub inspector: bool,
     pub status_bar: bool,
+    pub minimap: bool,
     pub has_path: bool,
     pub can_undo: bool,
     pub can_redo: bool,
@@ -409,6 +411,9 @@ pub fn build(st: &MenuState) -> Vec<(String, Vec<Entry>)> {
         item(tr!("act.status_bar"), ToggleStatusBar, &[], "")
             .checked(st.status_bar)
             .enabled(!st.start),
+        item(tr!("act.minimap"), ToggleMinimap, &[], "")
+            .checked(st.minimap)
+            .enabled(doc),
         Entry::Sep,
         Entry::Sub {
             label: tr!("act.zoom"),

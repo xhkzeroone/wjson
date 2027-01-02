@@ -63,6 +63,7 @@ act:
   open_tab: Mở ở tab mới
   query: Truy vấn (JSONPath / jq)
   inspector: Khung chi tiết
+  minimap: Bản đồ nhỏ (minimap)
   status_bar: Thanh trạng thái
   zoom: Thu phóng
   zoom_in: Phóng to

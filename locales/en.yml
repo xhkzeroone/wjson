@@ -63,6 +63,7 @@ act:
   open_tab: Open in new tab
   query: Query (JSONPath / jq)
   inspector: Details pane
+  minimap: Minimap
   status_bar: Status bar
   zoom: Zoom
   zoom_in: Zoom in
