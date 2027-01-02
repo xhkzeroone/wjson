@@ -208,7 +208,7 @@ fn loading(ui: &mut Ui, t: &mut DocTab, out: &mut Out) {
         (
             tr!(
                 "load.parsing",
-                size = crate::compare::human_size(t.doc.text.len())
+                size = crate::compare::human_size(t.doc.len())
             ),
             t.doc.loading(),
         )

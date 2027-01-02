@@ -57,6 +57,10 @@ comparison. When a window is already open, files go to it as new tabs (single in
 - **Big files** (hundreds of MB): read and parsed on background threads with progress and
   *Cancel*; searching, queries, schema checks and formatting of big documents run in the
   background too. The window never freezes.
+- **Typing stays instant in any size**: the text is kept in a rope (`ropey`), so a key changes
+  one chunk of a few KB instead of moving the rest of the file; the editor reads the lines on
+  screen straight from it, and the tree is parsed again once typing pauses. A key typed at the
+  top of a 100 MB JSON takes about 1 ms (it was about 20 ms).
 - **Find** (Ctrl+F) in keys and/or values, plain or regular expression, case-sensitive or not.
   Branches holding results open by themselves; F3 / Shift+F3 step through them.
 - **Queries** (Ctrl+J) in their own pane: JSONPath (`$..book[?(@.price < 10)].title`, filters,

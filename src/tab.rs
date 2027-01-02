@@ -253,7 +253,7 @@ impl DocTab {
     /// Tab mới tinh: chưa có chữ, chưa sửa, chưa có tệp.
     pub fn is_pristine(&self) -> bool {
         self.doc.path.is_none()
-            && self.doc.text.is_empty()
+            && self.doc.is_empty()
             && !self.doc.can_undo()
             && self.reading.is_none()
     }
@@ -276,14 +276,13 @@ impl DocTab {
 
     /// Thụt lề cho chỗ thêm mới: theo tệp, không thì theo tab.
     pub fn unit(&self) -> &'static str {
-        let head = &self.doc.text[..self.doc.text.len().min(64 * 1024)];
-        let head = &head[..head.floor_char_boundary(head.len())];
-        write::detect_indent(head).unwrap_or(self.indent).unit()
+        let head = self.doc.slice(0..64 * 1024);
+        write::detect_indent(&head).unwrap_or(self.indent).unit()
     }
 
     /// Tài liệu trống (chỉ khoảng trắng).
     pub fn is_blank(&self) -> bool {
-        self.doc.text.len() < 4096 && self.doc.text.trim().is_empty()
+        self.doc.is_blank()
     }
 
     // -----------------------------------------------------------------------------------------
@@ -301,7 +300,7 @@ impl DocTab {
                 Ok(Err(e)) => {
                     // để app báo lỗi; tab giữ đường dẫn
                     self.reading = None;
-                    self.doc.text = Arc::new(String::new());
+                    self.doc.set_text(String::new());
                     self.missing = true;
                     eprintln!("read: {e}");
                     changed = true;
@@ -328,7 +327,7 @@ impl DocTab {
         {
             let g = *g;
             self.format_job = None;
-            if g == self.doc.generation && text != *self.doc.text {
+            if g == self.doc.generation && text != *self.doc.text() {
                 self.replace_text(text);
             }
             changed = true;
@@ -344,7 +343,7 @@ impl DocTab {
             Some(old) => self.tree.remap(&old.doc, &new.doc),
             None => {
                 self.tree = TreeState::new(&new.doc, self.open_depth);
-                if self.doc.text.len() > 64 << 20 {
+                if self.doc.len() > 64 << 20 {
                     // tệp rất lớn: ô văn bản gấp sẵn như cây
                     self.ed.clear_folds();
                 }
@@ -403,7 +402,7 @@ impl DocTab {
         let after_off = select.map_or(splices[0].at, |s| s.0);
         self.doc
             .edit(splices, before, (after_off, after_off), false);
-        let n = self.doc.text.len();
+        let n = self.doc.len();
         let c = after_off.min(n);
         self.ed.set_cursor(c, c);
         self.last_cursor = c;
@@ -432,9 +431,7 @@ impl DocTab {
     }
 
     fn after_history(&mut self, c: usize, a: usize) {
-        let n = self.doc.text.len();
-        let (c, a) = (c.min(n), a.min(n));
-        let (c, a) = (floor(&self.doc.text, c), floor(&self.doc.text, a));
+        let (c, a) = (self.doc.floor(c), self.doc.floor(a));
         self.ed.clear_folds();
         self.ed.set_cursor(c, a);
         self.ed.reveal = Some(editor::Reveal::Cursor);
@@ -451,9 +448,9 @@ impl DocTab {
         else {
             return Err(());
         };
-        if self.doc.text.len() < SMALL {
+        if self.doc.len() < SMALL {
             let text = write::write(&p.doc, f);
-            if text != *self.doc.text {
+            if text != *self.doc.text() {
                 self.replace_text(text);
             }
         } else {
@@ -471,7 +468,7 @@ impl DocTab {
     /// Văn bản đã ở dạng đẹp với thụt lề của tab?
     pub fn is_pretty(&self) -> bool {
         let Some(d) = self.fresh() else { return false };
-        if self.doc.text.len() > SMALL {
+        if self.doc.len() > SMALL {
             return false;
         }
         write::write(
@@ -480,7 +477,7 @@ impl DocTab {
                 indent: Some(self.indent),
                 sort_keys: self.sort_keys,
             },
-        ) == *self.doc.text
+        ) == *self.doc.text()
     }
 
     // -----------------------------------------------------------------------------------------
@@ -512,7 +509,7 @@ impl DocTab {
             return;
         }
         match self.doc.parsed.clone().filter(|p| p.generation == g) {
-            Some(p) if self.doc.text.len() < SMALL => {
+            Some(p) if self.doc.len() < SMALL => {
                 let o = f.opts.clone();
                 let r = search::find(&p.doc, &o, HIT_LIMIT);
                 self.take_hits(o, g, r);
@@ -520,7 +517,7 @@ impl DocTab {
             Some(p) => f.job = Some(search::spawn(p, f.opts.clone(), ctx.clone())),
             None if matches!(self.doc.state, crate::doc::ParseState::Err(_)) => {
                 // không parse được: tìm trên chữ
-                let r = search::find_text(&self.doc.text, &f.opts, HIT_LIMIT);
+                let r = search::find_text(&self.doc.text(), &f.opts, HIT_LIMIT);
                 f.hits.clear();
                 f.nodes.clear();
                 match r {
@@ -853,13 +850,13 @@ impl DocTab {
             return &self.ed_marks.1;
         }
         let mut v: Vec<editor::Mark> = vec![];
-        let text = &self.doc.text;
-        if let Some(e) = self.doc.error() {
-            let a = e.offset.min(text.len());
-            let mut b = a + text[a..].chars().next().map_or(0, |c| c.len_utf8());
+        let doc = &self.doc;
+        if let Some(e) = doc.error() {
+            let a = doc.floor(e.offset.min(doc.len()));
+            let mut b = doc.chars_after(a, 1, doc.len());
             if b == a {
                 // cuối tệp: gạch ký tự trước
-                let p = text[..a].char_indices().next_back().map_or(0, |(i, _)| i);
+                let p = doc.floor(a.saturating_sub(1));
                 b = a;
                 if p < a {
                     v.push(editor::Mark {
@@ -924,10 +921,6 @@ impl DocTab {
         self.ed_marks = (key, merge_marks(v));
         &self.ed_marks.1
     }
-}
-
-fn floor(s: &str, i: usize) -> usize {
-    s.floor_char_boundary(i)
 }
 
 /// Chữ để sửa một phần của nút: key (đã giải mã) hoặc giá trị JSON nguyên văn.

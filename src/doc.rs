@@ -1,11 +1,22 @@
 //! Một tài liệu đang mở: văn bản (nguồn duy nhất), lịch sử hoàn tác, bản parse gần nhất.
 //!
+//! Văn bản là một *rope* (`ropey`): gõ một phím chỉ sửa một khúc vài KB, dù tệp hàng trăm MB,
+//! thay vì dời cả phần sau con trỏ. Ô văn bản đọc thẳng từ rope (từng dòng, từng đoạn). Chuỗi
+//! liền ([`Document::text`]) chỉ dựng khi cần cả văn bản (lưu, định dạng, tìm trên chữ) và giữ
+//! tới lần sửa sau; parse nền nhận một bản sao của rope (gần như không tốn) và tự dựng chuỗi
+//! trong luồng của nó.
+//!
 //! Mọi thay đổi, dù gõ trong ô văn bản hay sửa trên cây, đều là các *splice* trên văn bản; cây
 //! được parse lại sau đó (luồng nền nếu tài liệu lớn). Nhờ vậy phần không sửa giữ nguyên thụt
 //! lề, comment và thứ tự như trong tệp gốc.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+use ropey::Rope;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -56,8 +67,9 @@ pub struct Job {
 }
 
 pub struct Document {
-    pub text: Arc<String>,
-    pub line_starts: Vec<u32>,
+    rope: Rope,
+    /// Cả văn bản thành một chuỗi, dựng khi được hỏi, bỏ khi sửa.
+    flat: RefCell<Option<Arc<String>>>,
     /// Độ dài dòng dài nhất (byte), để biết bề rộng cuộn ngang.
     pub max_line: usize,
     pub path: Option<PathBuf>,
@@ -134,9 +146,9 @@ impl Document {
     pub fn new(text: String, path: Option<PathBuf>) -> Document {
         let lines = lines_for(path.as_deref());
         let mut d = Document {
-            line_starts: vec![],
+            rope: Rope::new(),
+            flat: RefCell::new(None),
             max_line: 0,
-            text: Arc::new(text),
             path,
             generation: 1,
             saved_generation: 1,
@@ -149,17 +161,85 @@ impl Document {
             lines,
             disk_mtime: None,
         };
-        d.reindex();
+        d.set_text(text);
         d
+    }
+
+    /// Thay cả văn bản, không vào lịch sử (đọc tệp, tải lại).
+    pub fn set_text(&mut self, text: String) {
+        let starts = json::line_starts(&text);
+        self.max_line = max_line(&starts, text.len());
+        self.rope = Rope::from_str(&text);
+        *self.flat.borrow_mut() = Some(Arc::new(text));
+    }
+
+    /// Cả văn bản thành một chuỗi (dựng một lần cho tới lần sửa sau: tránh gọi mỗi khung hình
+    /// với tài liệu lớn, dùng [`Document::slice`] / [`Document::line_range`]).
+    pub fn text(&self) -> Arc<String> {
+        let mut f = self.flat.borrow_mut();
+        f.get_or_insert_with(|| Arc::new(rope_string(&self.rope))).clone()
+    }
+
+    pub fn len(&self) -> usize {
+        self.rope.len_bytes()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rope.len_bytes() == 0
+    }
+
+    /// Chữ của khoảng byte `r` (mượn khi nằm trong một khúc của rope).
+    pub fn slice(&self, r: Range<usize>) -> Cow<'_, str> {
+        let n = self.len();
+        let (a, b) = (self.floor(r.start.min(n)), self.floor(r.end.min(n)));
+        let s = self.rope.byte_slice(a..b.max(a));
+        match s.as_str() {
+            Some(x) => Cow::Borrowed(x),
+            None => Cow::Owned(s.to_string()),
+        }
+    }
+
+    /// Chữ quanh byte `i` (tới `NEAR` byte mỗi bên, theo ranh giới ký tự) và vị trí của nó.
+    pub fn near(&self, i: usize) -> (Cow<'_, str>, usize) {
+        let a = self.floor(i.saturating_sub(NEAR));
+        (self.slice(a..i + NEAR), a)
+    }
+
+    /// Đầu dòng `r` (tối đa `NEAR` byte: dòng rất dài không phải chép cả).
+    pub fn line_head(&self, r: Range<usize>) -> Cow<'_, str> {
+        self.slice(r.start..r.end.min(r.start + NEAR))
+    }
+
+    /// Byte thứ `i`.
+    pub fn byte(&self, i: usize) -> u8 {
+        self.rope.byte(i)
+    }
+
+    /// Ranh giới ký tự tại hoặc trước byte `i`.
+    pub fn floor(&self, i: usize) -> usize {
+        let i = i.min(self.len());
+        self.rope.char_to_byte(self.rope.byte_to_char(i))
+    }
+
+    /// Byte sau `k` ký tự tính từ byte `i` (dừng ở `end`).
+    pub fn chars_after(&self, i: usize, k: usize, end: usize) -> usize {
+        let c = self.rope.byte_to_char(self.floor(i)) + k;
+        self.rope.char_to_byte(c.min(self.rope.len_chars())).min(end)
+    }
+
+    /// Số ký tự trong khoảng byte `r`.
+    pub fn count_chars(&self, r: Range<usize>) -> usize {
+        let n = self.len();
+        self.rope.byte_to_char(r.end.min(n)) - self.rope.byte_to_char(r.start.min(n))
+    }
+
+    /// Chữ trắng hết (tài liệu nhỏ; tài liệu lớn thì không).
+    pub fn is_blank(&self) -> bool {
+        self.len() < 4096 && self.slice(0..self.len()).trim().is_empty()
     }
 
     pub fn modified(&self) -> bool {
         self.generation != self.saved_generation
-    }
-
-    fn reindex(&mut self) {
-        self.line_starts = json::line_starts(&self.text);
-        self.max_line = max_line(&self.line_starts, self.text.len());
     }
 
     /// Bản parse ứng đúng với văn bản hiện tại?
@@ -178,24 +258,22 @@ impl Document {
     }
 
     pub fn line_count(&self) -> usize {
-        self.line_starts.len()
+        self.rope.len_lines()
     }
 
-    pub fn line_range(&self, l: usize) -> std::ops::Range<usize> {
-        let s = self
-            .line_starts
-            .get(l)
-            .copied()
-            .unwrap_or(self.text.len() as u32) as usize;
-        let e = self
-            .line_starts
-            .get(l + 1)
-            .map_or(self.text.len(), |e| *e as usize - 1);
+    /// Khoảng byte của dòng `l` (không gồm `\n`).
+    pub fn line_range(&self, l: usize) -> Range<usize> {
+        let n = self.rope.len_lines();
+        if l >= n {
+            return self.len()..self.len();
+        }
+        let s = self.rope.line_to_byte(l);
+        let e = if l + 1 < n { self.rope.line_to_byte(l + 1) - 1 } else { self.len() };
         s..e.max(s)
     }
 
     pub fn line_of(&self, off: usize) -> usize {
-        json::line_of(&self.line_starts, off)
+        self.rope.byte_to_line(off.min(self.len()))
     }
 
     /// Áp các splice (theo thứ tự, vị trí tính trên văn bản đã áp các splice trước), ghi vào
@@ -240,38 +318,22 @@ impl Document {
     }
 
     fn apply(&mut self, splices: &[Splice]) {
-        let big = self.text.len() > 4 * 1024 * 1024;
-        let t = Arc::make_mut(&mut self.text);
-        for s in splices {
-            let end = (s.at + s.del.len()).min(t.len());
-            t.replace_range(s.at..end, &s.ins);
-            if big {
-                // dòng: chỉ sửa phần bị đổi
-                let l0 = json::line_of(&self.line_starts, s.at);
-                let removed = s.del.bytes().filter(|b| *b == b'\n').count();
-                let delta = s.ins.len() as i64 - s.del.len() as i64;
-                let mut add: Vec<u32> = vec![];
-                for (k, b) in s.ins.bytes().enumerate() {
-                    if b == b'\n' {
-                        add.push((s.at + k + 1) as u32);
-                    }
-                }
-                let tail_from = l0 + 1 + removed;
-                let n = self.line_starts.len();
-                for v in &mut self.line_starts[tail_from.min(n)..] {
-                    *v = (*v as i64 + delta) as u32;
-                }
-                self.line_starts
-                    .splice(l0 + 1..tail_from.min(self.line_starts.len()), add);
-            }
+        *self.flat.borrow_mut() = None;
+        for sp in splices {
+            let n = self.len();
+            let at = sp.at.min(n);
+            let end = (sp.at + sp.del.len()).min(n);
+            let (ca, cb) = (self.rope.byte_to_char(at), self.rope.byte_to_char(end));
+            self.rope.remove(ca..cb);
+            self.rope.insert(ca, &sp.ins);
         }
-        if big {
+        // dòng dài nhất: chỉ có thể dài thêm (bề rộng cuộn ngang; tài liệu nhỏ thì tính lại)
+        if self.len() > 4 * 1024 * 1024 {
             self.max_line = self
                 .max_line
                 .max(splices.iter().map(|s| s.ins.len()).max().unwrap_or(0));
         } else {
-            self.line_starts = json::line_starts(t);
-            self.max_line = max_line(&self.line_starts, t.len());
+            self.max_line = self.rope.lines().map(|l| l.len_bytes()).max().unwrap_or(0);
         }
         self.generation += 1;
         self.state = ParseState::Pending;
@@ -280,7 +342,7 @@ impl Document {
 
     /// Thay cả văn bản (định dạng, rút gọn…) thành một bước hoàn tác.
     pub fn replace_all(&mut self, text: String, cursor: usize) {
-        let old = self.text.as_str().to_string();
+        let old = self.text().as_str().to_string();
         let n = text.len();
         self.edit(
             vec![Splice {
@@ -345,24 +407,24 @@ impl Document {
         if matches!(self.state, ParseState::Pending) {
             if let Some(j) = &self.job
                 && j.generation != self.generation
-                && self.text.len() < SMALL
+                && self.len() < SMALL
             {
                 j.cancel.store(true, Ordering::Relaxed);
                 self.job = None;
             }
             if self.job.is_none() {
-                let wait = if self.text.len() < SMALL {
+                let wait = if self.len() < SMALL {
                     Duration::ZERO
-                } else if self.text.len() < 8 << 20 {
+                } else if self.len() < 8 << 20 {
                     Duration::from_millis(300)
                 } else {
                     Duration::from_millis(900)
                 };
                 let since = self.last_edit.elapsed();
                 if since >= wait {
-                    if self.text.len() < SMALL {
+                    if self.len() < SMALL {
                         let r =
-                            parse_now(self.text.clone(), self.lines, self.generation, None, None);
+                            parse_now(self.text(), self.lines, self.generation, None, None);
                         let g = self.generation;
                         self.take_result(r, g);
                         got = true;
@@ -381,10 +443,15 @@ impl Document {
         let current = generation == self.generation;
         match r {
             Ok(p) => {
-                self.parsed = Some(Arc::new(p));
                 if current {
                     self.state = ParseState::Ok;
+                    // the string the parse was made from is the text: no need to make it again
+                    let mut f = self.flat.borrow_mut();
+                    if f.is_none() {
+                        *f = Some(p.doc.text.clone());
+                    }
                 }
+                self.parsed = Some(Arc::new(p));
             }
             Err(e) => {
                 if current {
@@ -398,14 +465,17 @@ impl Document {
         let (tx, rx) = channel();
         let progress = Arc::new(AtomicUsize::new(0));
         let cancel = Arc::new(AtomicBool::new(false));
-        let text = self.text.clone();
+        // the rope is copied (its chunks are shared), the string made in the thread
+        let flat = self.flat.borrow().clone();
+        let rope = self.rope.clone();
         let lines = self.lines;
         let generation = self.generation;
         let (p2, c2, ctx2) = (progress.clone(), cancel.clone(), ctx.clone());
-        let total = text.len();
+        let total = self.len();
         let spawned = std::thread::Builder::new()
             .name("wjson-parse".into())
             .spawn(move || {
+                let text = flat.unwrap_or_else(|| Arc::new(rope_string(&rope)));
                 let r = parse_now(text, lines, generation, Some(&p2), Some(&c2));
                 let _ = tx.send((r, generation));
                 ctx2.request_repaint();
@@ -436,7 +506,7 @@ impl Document {
     }
 
     pub fn save_to(&mut self, path: &Path) -> std::io::Result<()> {
-        write_atomic(path, self.text.as_bytes())?;
+        write_atomic(path, self.text().as_bytes())?;
         self.path = Some(path.to_path_buf());
         self.saved_generation = self.generation;
         self.disk_mtime = std::fs::metadata(path).and_then(|m| m.modified()).ok();
@@ -449,6 +519,17 @@ impl Document {
         }
         Ok(())
     }
+}
+
+/// Bytes of text around a place that word moves, indent checks and the input method look at.
+pub const NEAR: usize = 4096;
+
+fn rope_string(r: &Rope) -> String {
+    let mut s = String::with_capacity(r.len_bytes());
+    for c in r.chunks() {
+        s.push_str(c);
+    }
+    s
 }
 
 fn max_line(starts: &[u32], len: usize) -> usize {
@@ -510,14 +591,14 @@ mod tests {
             (12, 12),
             false,
         );
-        assert_eq!(d.text.as_str(), "{\"a\": [1,\n2]}");
+        assert_eq!(d.text().as_str(), "{\"a\": [1,\n2]}");
         assert_eq!(d.line_count(), 2);
         assert!(d.modified());
         assert_eq!(d.undo(), Some((6, 6)));
-        assert_eq!(d.text.as_str(), "{\"a\": 1}");
+        assert_eq!(d.text().as_str(), "{\"a\": 1}");
         assert_eq!(d.line_count(), 1);
         assert_eq!(d.redo(), Some((12, 12)));
-        assert_eq!(d.text.as_str(), "{\"a\": [1,\n2]}");
+        assert_eq!(d.text().as_str(), "{\"a\": [1,\n2]}");
     }
 
     #[test]
@@ -535,9 +616,9 @@ mod tests {
                 true,
             );
         }
-        assert_eq!(d.text.as_str(), "abc");
+        assert_eq!(d.text().as_str(), "abc");
         d.undo();
-        assert_eq!(d.text.as_str(), "");
+        assert_eq!(d.text().as_str(), "");
     }
 
     #[test]
@@ -549,7 +630,7 @@ mod tests {
         }
         t.push_str("{}]\n");
         let mut d = Document::new(t, None);
-        let at = d.line_starts[10] as usize;
+        let at = d.line_range(10).start;
         d.edit(
             vec![Splice {
                 at,
@@ -560,9 +641,44 @@ mod tests {
             (at, at),
             false,
         );
-        assert_eq!(d.line_starts, json::line_starts(&d.text));
+        let check = |d: &Document| {
+            let t = d.text();
+            let starts = json::line_starts(&t);
+            assert_eq!(d.line_count(), starts.len());
+            for l in [0, 5, 10, 11, 12, 1000, starts.len() - 1] {
+                assert_eq!(d.line_range(l).start, starts[l] as usize, "{l}");
+                assert_eq!(d.line_of(starts[l] as usize + 1), l);
+            }
+        };
+        check(&d);
         d.undo();
-        assert_eq!(d.line_starts, json::line_starts(&d.text));
+        check(&d);
+    }
+
+    #[test]
+    fn rope_reads_match_the_string() {
+        let t: String = (0..3000).map(|i| format!("\"dòng {i}\": \"{}\",\r\n", "é😀".repeat(i % 5))).collect();
+        let d = Document::new(t.clone(), None);
+        assert_eq!(*d.text(), t);
+        assert_eq!(d.len(), t.len());
+        for (b, _) in t.char_indices().step_by(977) {
+            assert_eq!(d.floor(b + 1), t.floor_char_boundary(b + 1));
+            let (w, at) = d.near(b);
+            assert_eq!(&t[at..at + w.len()], w.as_ref());
+            assert_eq!(d.slice(b..b + 50), &t[b..t.floor_char_boundary(b + 50)]);
+            let next = t[b..].char_indices().nth(3).map_or(t.len(), |(i, _)| b + i);
+            assert_eq!(d.chars_after(b, 3, t.len()), next);
+            assert_eq!(d.count_chars(0..b), t[..b].chars().count());
+        }
+        let starts = json::line_starts(&t);
+        for l in [0, 1, 500, 2999, 3000] {
+            let r = d.line_range(l);
+            assert_eq!(r.start, starts[l] as usize);
+            assert_eq!(d.line_of(r.start), l);
+        }
+        assert_eq!(d.line_count(), starts.len());
+        assert!(!d.is_blank());
+        assert!(Document::new(" \n\t".into(), None).is_blank());
     }
 
     #[test]

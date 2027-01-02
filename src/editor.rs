@@ -269,6 +269,33 @@ fn word_at(t: &str, i: usize) -> Range<usize> {
     a..b
 }
 
+/// The helpers above on the document: on the text around `i` (a window of a few KB).
+fn prev_char_d(doc: &Document, i: usize) -> usize {
+    let (t, b) = doc.near(i);
+    b + prev_char(&t, i - b)
+}
+
+fn next_char_d(doc: &Document, i: usize) -> usize {
+    let (t, b) = doc.near(i);
+    b + next_char(&t, (i - b).min(t.len()))
+}
+
+fn word_left_d(doc: &Document, i: usize) -> usize {
+    let (t, b) = doc.near(i);
+    b + word_left(&t, i - b)
+}
+
+fn word_right_d(doc: &Document, i: usize) -> usize {
+    let (t, b) = doc.near(i);
+    b + word_right(&t, (i - b).min(t.len()))
+}
+
+fn word_at_d(doc: &Document, i: usize) -> Range<usize> {
+    let (t, b) = doc.near(i);
+    let r = word_at(&t, (i - b).min(t.len()));
+    b + r.start..b + r.end
+}
+
 fn leading_ws(s: &str) -> &str {
     &s[..s.len() - s.trim_start_matches([' ', '\t']).len()]
 }
@@ -414,7 +441,7 @@ impl Ed {
     }
 
     pub fn goto(&mut self, doc: &Document, off: usize) {
-        let off = off.min(doc.text.len());
+        let off = off.min(doc.len());
         self.ensure_visible(doc, off);
         self.set_cursor(off, off);
         self.reveal = Some(Reveal::Center(doc.line_of(off)));
@@ -430,35 +457,22 @@ impl Ed {
         view_w: f32,
     ) -> LineLayout {
         let r = doc.line_range(line);
-        let text = doc.text.as_str();
-        let mut line_text = &text[r.clone()];
-        if line_text.ends_with('\r') {
-            line_text = &line_text[..line_text.len() - 1];
+        let mut end = r.end;
+        if end > r.start && doc.byte(end - 1) == b'\r' {
+            end -= 1;
         }
-        let (b0, b1, x0) = if line_text.len() > LONG {
-            // chỉ phần đang thấy (coi mỗi ký tự rộng char_w)
+        let (b0, b1, x0) = if end - r.start > LONG {
+            // chỉ phần đang thấy (coi mỗi ký tự rộng char_w), tìm theo ký tự trên rope
             let c0 = ((self.left / char_w) as usize).saturating_sub(40);
             let c1 = (c0 + (view_w / char_w) as usize + 80).min(CAP);
-            let mut b0 = line_text.len();
-            let mut b1 = line_text.len();
-            for (k, (bi, _)) in line_text.char_indices().enumerate() {
-                if k == c0 {
-                    b0 = bi;
-                }
-                if k == c1 {
-                    b1 = bi;
-                    break;
-                }
-            }
-            let c0 = if b0 == line_text.len() { 0 } else { c0 };
-            if b0 == line_text.len() {
-                b0 = 0;
-            }
-            (r.start + b0, r.start + b1, c0 as f32 * char_w)
+            let b0 = doc.chars_after(r.start, c0, end);
+            let (b0, c0) = if b0 >= end { (r.start, 0) } else { (b0, c0) };
+            (b0, doc.chars_after(r.start, c1, end), c0 as f32 * char_w)
         } else {
-            (r.start, r.start + line_text.len(), 0.0)
+            (r.start, end, 0.0)
         };
-        let slice = &text[b0..b1];
+        let slice_s = doc.slice(b0..b1);
+        let slice = slice_s.as_ref();
         // trạng thái đầu khúc: trong comment khối / trong chuỗi
         let mut st = State::Normal;
         if let Some(p) = doc
@@ -478,7 +492,7 @@ impl Ed {
                     && b0 < nd.end as usize
                 {
                     st = State::Str {
-                        quote: text.as_bytes()[nd.start as usize],
+                        quote: doc.byte(nd.start as usize),
                         key: false,
                     };
                 } else if let Some(ks) = d.key_span(n)
@@ -486,7 +500,7 @@ impl Ed {
                     && b0 < ks.end
                 {
                     st = State::Str {
-                        quote: text.as_bytes()[ks.start],
+                        quote: doc.byte(ks.start),
                         key: true,
                     };
                 }
@@ -509,7 +523,7 @@ impl Ed {
         let mut fold_tail = None;
         if let Some(&e) = self.folded.get(&(line as u32)) {
             let er = doc.line_range(e as usize);
-            let tail = text[er].trim().to_string();
+            let tail = doc.line_head(er).trim().to_string();
             fold_tail = Some(tail);
         }
         if let Some(tail) = fold_tail {
@@ -570,8 +584,8 @@ impl Ed {
         {
             self.rebuild_vis(n_lines);
         }
-        self.cursor = self.cursor.min(doc.text.len());
-        self.anchor = self.anchor.min(doc.text.len());
+        self.cursor = self.cursor.min(doc.len());
+        self.anchor = self.anchor.min(doc.len());
 
         if self.request_focus {
             self.request_focus = false;
@@ -634,7 +648,7 @@ impl Ed {
                         self.toggle_fold(doc, l);
                     } else {
                         let lr = doc.line_range(l);
-                        let end = (lr.end + 1).min(doc.text.len());
+                        let end = (lr.end + 1).min(doc.len());
                         self.set_cursor(end, lr.start);
                         self.user_moved = true;
                     }
@@ -647,12 +661,12 @@ impl Ed {
                 self.clicks = (now, off, count);
                 match count {
                     2 => {
-                        let w = word_at(&doc.text, off);
+                        let w = word_at_d(doc, off);
                         self.set_cursor(w.end, w.start);
                     }
                     3 => {
                         let lr = doc.line_range(doc.line_of(off));
-                        self.set_cursor((lr.end + 1).min(doc.text.len()), lr.start);
+                        self.set_cursor((lr.end + 1).min(doc.len()), lr.start);
                     }
                     _ => {
                         if shift {
@@ -964,8 +978,9 @@ impl Ed {
                 c.danger,
                 c.warning.gamma_multiply(0.8),
             ];
-            let src = MapSrc { ed: self, doc, look, rows, marks };
             let view = w11ui::minimap::View { first: self.top as f32, count: self.view_rows as f32 };
+            let mut src = MapSrc { ed: self, doc, look, rows, marks, first: 0, pre: vec![] };
+            src.prepare(w11ui::minimap::lines_needed(map_rect.height(), &view, rows));
             let mut drag = self.map_drag;
             let go = w11ui::minimap::show(ui, map_rect, &src, &view, &mut drag, look.fg, look.bg);
             self.map_drag = drag;
@@ -1029,7 +1044,7 @@ impl Ed {
 
     fn replace(&mut self, doc: &mut Document, r: Range<usize>, ins: String, typing: bool) {
         let before = (self.cursor, self.anchor);
-        let del = doc.text[r.clone()].to_string();
+        let del = doc.slice(r.clone()).into_owned();
         let l0 = doc.line_of(r.start);
         let removed = del.bytes().filter(|b| *b == b'\n').count();
         let added = ins.bytes().filter(|b| *b == b'\n').count();
@@ -1068,7 +1083,8 @@ impl Ed {
                     // gõ dấu đóng ở dòng chỉ có khoảng trắng: lùi một cấp
                     if (t == "}" || t == "]") && sel.is_empty() {
                         let lr = doc.line_range(doc.line_of(self.cursor));
-                        let before = &doc.text[lr.start..self.cursor];
+                        let before = doc.slice(lr.start.max(self.cursor.saturating_sub(crate::doc::NEAR))..self.cursor);
+                        let before = before.as_ref();
                         if !before.is_empty()
                             && before.trim().is_empty()
                             && before.ends_with(look.indent)
@@ -1090,13 +1106,13 @@ impl Ed {
                 Event::Copy => {
                     let s = self.selection();
                     if !s.is_empty() {
-                        ui.ctx().copy_text(doc.text[s].to_string());
+                        ui.ctx().copy_text(doc.slice(s).into_owned());
                     }
                 }
                 Event::Cut => {
                     let s = self.selection();
                     if !s.is_empty() {
-                        ui.ctx().copy_text(doc.text[s.clone()].to_string());
+                        ui.ctx().copy_text(doc.slice(s.clone()).into_owned());
                         self.replace(doc, s, String::new(), false);
                         changed = true;
                     }
@@ -1126,7 +1142,7 @@ impl Ed {
         char_w: f32,
         view_w: f32,
     ) -> bool {
-        let text_len = doc.text.len();
+        let text_len = doc.len();
         let shift = m.shift;
         let cmd = m.command;
         let mut moved: Option<usize> = None;
@@ -1138,9 +1154,9 @@ impl Ed {
                 moved = Some(if !shift && !s.is_empty() {
                     s.start
                 } else if cmd {
-                    word_left(&doc.text, cur)
+                    word_left_d(doc, cur)
                 } else {
-                    prev_char(&doc.text, cur)
+                    prev_char_d(doc, cur)
                 });
             }
             Key::ArrowRight => {
@@ -1148,9 +1164,9 @@ impl Ed {
                 moved = Some(if !shift && !s.is_empty() {
                     s.end
                 } else if cmd {
-                    word_right(&doc.text, cur)
+                    word_right_d(doc, cur)
                 } else {
-                    next_char(&doc.text, cur)
+                    next_char_d(doc, cur)
                 });
             }
             Key::ArrowUp | Key::ArrowDown | Key::PageUp | Key::PageDown => {
@@ -1192,7 +1208,7 @@ impl Ed {
                     moved = Some(0);
                 } else {
                     let lr = doc.line_range(doc.line_of(cur));
-                    let ind = lr.start + leading_ws(&doc.text[lr.clone()]).len();
+                    let ind = lr.start + leading_ws(&doc.line_head(lr.clone())).len();
                     moved = Some(if cur == ind { lr.start } else { ind });
                 }
             }
@@ -1217,7 +1233,7 @@ impl Ed {
                 let r = if shift { doc.redo() } else { doc.undo() };
                 if let Some((c, a)) = r {
                     self.clear_folds();
-                    self.set_cursor(c.min(doc.text.len()), a.min(doc.text.len()));
+                    self.set_cursor(c.min(doc.len()), a.min(doc.len()));
                     self.reveal = Some(Reveal::Cursor);
                     return true;
                 }
@@ -1226,7 +1242,7 @@ impl Ed {
             Key::Y if cmd => {
                 if let Some((c, a)) = doc.redo() {
                     self.clear_folds();
-                    self.set_cursor(c.min(doc.text.len()), a.min(doc.text.len()));
+                    self.set_cursor(c.min(doc.len()), a.min(doc.len()));
                     self.reveal = Some(Reveal::Cursor);
                     return true;
                 }
@@ -1237,11 +1253,12 @@ impl Ed {
                 let r = if !s.is_empty() {
                     s
                 } else if cmd {
-                    word_left(&doc.text, cur)..cur
+                    word_left_d(doc, cur)..cur
                 } else {
                     // trong phần thụt: xoá cả một cấp
                     let lr = doc.line_range(doc.line_of(cur));
-                    let before = &doc.text[lr.start..cur];
+                    let before = doc.slice(lr.start.max(cur.saturating_sub(crate::doc::NEAR))..cur);
+                    let before = before.as_ref();
                     if !before.is_empty()
                         && before.trim().is_empty()
                         && before.ends_with(look.indent)
@@ -1249,7 +1266,7 @@ impl Ed {
                     {
                         cur - look.indent.len()..cur
                     } else {
-                        prev_char(&doc.text, cur)..cur
+                        prev_char_d(doc, cur)..cur
                     }
                 };
                 if !r.is_empty() {
@@ -1265,9 +1282,9 @@ impl Ed {
                 let r = if !s.is_empty() {
                     s
                 } else if cmd {
-                    cur..word_right(&doc.text, cur)
+                    cur..word_right_d(doc, cur)
                 } else {
-                    cur..next_char(&doc.text, cur)
+                    cur..next_char_d(doc, cur)
                 };
                 if !r.is_empty() {
                     // xoá dòng gấp: mở trước
@@ -1280,9 +1297,11 @@ impl Ed {
             }
             Key::Enter => {
                 let lr = doc.line_range(doc.line_of(cur));
-                let ind = leading_ws(&doc.text[lr.clone()]).to_string();
-                let before = doc.text[lr.start..cur].trim_end();
-                let after = doc.text[cur..lr.end].trim_start();
+                let ind = leading_ws(&doc.line_head(lr.clone())).to_string();
+                let before_s = doc.slice(lr.start.max(cur.saturating_sub(crate::doc::NEAR))..cur);
+                let after_s = doc.slice(cur..lr.end.min(cur + crate::doc::NEAR));
+                let before = before_s.trim_end();
+                let after = after_s.trim_start();
                 let opens = before.ends_with('{') || before.ends_with('[');
                 let closes = after.starts_with('}') || after.starts_with(']');
                 let sel = self.selection();
@@ -1314,7 +1333,8 @@ impl Ed {
                         let lr = doc.line_range(l);
                         let at = (lr.start as i64 + shift_total) as usize;
                         if shift {
-                            let ws = leading_ws(&doc.text[lr.clone()]);
+                            let head = doc.line_head(lr.clone());
+                            let ws = leading_ws(&head);
                             let n = if ws.starts_with('\t') {
                                 1
                             } else {
@@ -1415,21 +1435,31 @@ struct MapSrc<'a> {
     rows: usize,
     /// Colors of the marks: hit, current hit, error, warning.
     marks: [Color32; 4],
+    /// The rows the minimap may draw (from `first`): their bytes and text, taken from the rope.
+    first: usize,
+    pre: Vec<(Range<usize>, String)>,
 }
 
 impl MapSrc<'_> {
-    /// Bytes of row `i` that can show in the minimap (the first few hundred).
+    /// Take rows `want` from the document: the first few hundred bytes of each (what can show).
+    fn prepare(&mut self, want: Range<usize>) {
+        self.first = want.start;
+        self.pre = want
+            .map(|i| {
+                let r = self.doc.line_range(self.ed.row_line(i));
+                let mut t = self.doc.line_head(r.start..r.end.min(r.start + 4 * w11ui::minimap::WIDTH as usize)).into_owned();
+                if t.ends_with('\r') {
+                    t.pop();
+                }
+                (r.start..r.start + t.len(), t)
+            })
+            .collect();
+    }
+
     fn range(&self, i: usize) -> Range<usize> {
-        let r = self.doc.line_range(self.ed.row_line(i));
-        let t = &self.doc.text;
-        let mut e = r.end.min(r.start + 4 * w11ui::minimap::WIDTH as usize);
-        while !t.is_char_boundary(e) {
-            e -= 1;
-        }
-        if t.as_bytes().get(e.wrapping_sub(1)) == Some(&b'\r') && e > r.start {
-            e -= 1;
-        }
-        r.start..e
+        i.checked_sub(self.first)
+            .and_then(|k| self.pre.get(k))
+            .map_or(0..0, |p| p.0.clone())
     }
 }
 
@@ -1438,7 +1468,8 @@ impl w11ui::minimap::Lines for MapSrc<'_> {
         self.rows
     }
     fn line(&self, i: usize) -> Option<&str> {
-        (i < self.rows).then(|| &self.doc.text[self.range(i)])
+        let k = i.checked_sub(self.first)?;
+        self.pre.get(k).map(|p| p.1.as_str())
     }
     fn colors(&self, _: usize, t: &str, out: &mut Vec<(Range<usize>, Color32)>) {
         let mut toks = vec![];

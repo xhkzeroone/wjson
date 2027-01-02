@@ -56,7 +56,7 @@ impl Tab {
     }
 
     pub fn modified(&self) -> bool {
-        matches!(self, Tab::Doc(t) if t.doc.modified() && !(t.doc.path.is_none() && t.doc.text.trim().is_empty()))
+        matches!(self, Tab::Doc(t) if t.doc.modified() && !(t.doc.path.is_none() && t.doc.is_blank()))
     }
 
     fn pristine(&self) -> bool {
@@ -378,11 +378,11 @@ impl App {
             &self.settings,
             self.next_untitled(),
         );
-        if t.doc.text.trim().is_empty() {
+        if t.doc.is_blank() {
             t.mode = Mode::Split;
             t.ed.request_focus = true;
         }
-        t.doc.saved_generation = if t.doc.text.is_empty() {
+        t.doc.saved_generation = if t.doc.is_empty() {
             t.doc.generation
         } else {
             0
@@ -645,7 +645,7 @@ impl App {
                 };
                 let Tab::Doc(t) = &self.tabs[i] else { return };
                 let left = Input {
-                    text: t.doc.text.as_str().to_string(),
+                    text: t.doc.text().as_str().to_string(),
                     path: t.doc.path.clone(),
                     error: None,
                 };
@@ -716,7 +716,7 @@ impl App {
             match doc::read_text(&p) {
                 Ok(text) => {
                     // giữ lịch sử hoàn tác: thay chữ như một bước sửa
-                    if *t.doc.text != text {
+                    if *t.doc.text() != text {
                         let cur = t.ed.cursor.min(text.len());
                         t.doc.replace_all(text, cur);
                         t.doc.saved_generation = t.doc.generation;
@@ -1123,7 +1123,7 @@ impl App {
             }
             SelectAll => {
                 if let Some(t) = self.doc_tab() {
-                    let n = t.doc.text.len();
+                    let n = t.doc.len();
                     t.ed.set_cursor(n, 0);
                     t.ed.request_focus = true;
                 }
@@ -1139,7 +1139,7 @@ impl App {
                     // chữ đang chọn trong ô văn bản thành câu tìm
                     let sel = t.ed.selection();
                     if t.ed.focused && !sel.is_empty() && sel.len() < 200 {
-                        let s = &t.doc.text[sel];
+                        let s = t.doc.slice(sel);
                         if !s.contains('\n') {
                             t.find.opts.query = s.trim_matches('"').to_string();
                         }
@@ -1618,7 +1618,7 @@ impl eframe::App for App {
         if let Some(ti) = &mut self.ti {
             let s = match self.tabs.get(self.active) {
                 Some(Tab::Doc(t)) if t.ed.focused => {
-                    Some(surrounding(&t.doc.text, t.ed.cursor, t.ed.anchor))
+                    Some(surrounding(&t.doc, t.ed.cursor, t.ed.anchor))
                 }
                 _ => None,
             };
@@ -1639,19 +1639,17 @@ impl eframe::App for App {
 }
 
 /// Đoạn chữ quanh con trỏ cho bộ gõ (vài KB, không phải cả tệp).
-fn surrounding(text: &str, cursor: usize, anchor: usize) -> Surrounding {
-    let lo = text.floor_char_boundary(cursor.min(anchor).saturating_sub(1000));
-    let hi = text.ceil_char_boundary((cursor.max(anchor) + 1000).min(text.len()));
+fn surrounding(doc: &crate::doc::Document, cursor: usize, anchor: usize) -> Surrounding {
+    // (from the rope: only the text around the cursor is taken)
+    let lo = doc.floor(cursor.min(anchor).saturating_sub(1000));
+    let hi = doc.floor((cursor.max(anchor) + 1000).min(doc.len()));
     let (lo, hi) = if hi - lo > 3800 {
-        (
-            text.floor_char_boundary(cursor.saturating_sub(1000)),
-            text.ceil_char_boundary((cursor + 1000).min(text.len())),
-        )
+        (doc.floor(cursor.saturating_sub(1000)), doc.floor((cursor + 1000).min(doc.len())))
     } else {
         (lo, hi)
     };
     Surrounding {
-        text: text[lo..hi].to_string(),
+        text: doc.slice(lo..hi).into_owned(),
         cursor: cursor.clamp(lo, hi) - lo,
         anchor: anchor.clamp(lo, hi) - lo,
     }
@@ -1925,7 +1923,7 @@ impl App {
                     .or_else(|| {
                         t.doc
                             .loading()
-                            .filter(|_| t.doc.text.len() > doc::SMALL)
+                            .filter(|_| t.doc.len() > doc::SMALL)
                             .map(|p| tr!("status.parsing", p = (p * 100.0) as u32))
                     });
                 let d = t.tree_doc();
@@ -1935,15 +1933,11 @@ impl App {
                 };
                 let flavor = d.map(crate::tab::flavor);
                 let count = d.map(|d| d.len());
-                let size = t.doc.text.len();
+                let size = t.doc.len();
                 let ln = t.mode.shows_text().then(|| {
                     let l = t.doc.line_of(t.ed.cursor);
-                    let s = t.doc.line_starts.get(l).copied().unwrap_or(0) as usize;
-                    let col = t
-                        .doc
-                        .text
-                        .get(s..t.ed.cursor)
-                        .map_or(0, |x| x.chars().count());
+                    let s = t.doc.line_range(l).start;
+                    let col = t.doc.count_chars(s..t.ed.cursor.max(s));
                     (l + 1, col + 1)
                 });
                 let schema_label = t.schema.source().map(|s| s.label());
@@ -2932,3 +2926,4 @@ pub fn entries_ui(ui: &mut Ui, entries: &[Entry], out: &mut Vec<Action>) {
         }
     }
 }
+
